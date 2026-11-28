@@ -6,13 +6,14 @@ from aiogram.types import (
 )
 
 
-def department_kb() -> ReplyKeyboardMarkup:
-    """Dekanat tanlash klaviaturasi."""
+# ─── Foydalanuvchi klaviaturalari ───────────────────────────────────────────
+
+def recipient_kb() -> ReplyKeyboardMarkup:
+    """Kimga murojaat qilish tanlash klaviaturasi."""
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="☀️ Kunduzgi dekanat"), KeyboardButton(text="🌙 Kechki dekanat")],
-            [KeyboardButton(text="🏫 Sirtqi dekanat"), KeyboardButton(text="🎓 Magistratura bo'limi")],
-            [KeyboardButton(text="🩺 Tibbiyot taʼlim yoʻnalishi")],
+            [KeyboardButton(text="👨‍💼 Dekan")],
+            [KeyboardButton(text="👩 Ayol hodim")],
             [KeyboardButton(text="🔄 Qayta boshlash")],
         ],
         resize_keyboard=True,
@@ -20,7 +21,7 @@ def department_kb() -> ReplyKeyboardMarkup:
 
 
 def back_kb() -> ReplyKeyboardMarkup:
-    """Faqat 'Ortga' va 'Qayta boshlash' tugmasi bor klaviatura."""
+    """'Ortga' va 'Qayta boshlash' tugmali klaviatura."""
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="⬅️ Ortga")],
@@ -41,10 +42,21 @@ def contact_kb() -> ReplyKeyboardMarkup:
     )
 
 
+def media_extra_kb() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="✅ Shart emas, yuborish")],
+            [KeyboardButton(text="✍️ Izoh yozish")],
+            [KeyboardButton(text="⬅️ Ortga"), KeyboardButton(text="🔄 Qayta boshlash")],
+        ],
+        resize_keyboard=True,
+    )
 
+
+# ─── Admin klaviaturalari ───────────────────────────────────────────────────
 
 def admin_menu() -> ReplyKeyboardMarkup:
-    """Super Admin uchun menyu (hamma tugmalar)."""
+    """Super Admin uchun menyu."""
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="📊 Statistika"), KeyboardButton(text="🔍 Qidiruv")],
@@ -58,12 +70,12 @@ def admin_menu() -> ReplyKeyboardMarkup:
     )
 
 
-def dekan_menu() -> ReplyKeyboardMarkup:
-    """Dekanlar uchun menyu (faqat zarur tugmalar)."""
+def staff_menu() -> ReplyKeyboardMarkup:
+    """Dekan va ayol hodim uchun menyu."""
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="📥 Umumiy holatni yuklab olish")],
-            [KeyboardButton(text="👥 Foydalanuvchilar")],
+            [KeyboardButton(text="🗂 Murojaatlar (Yangi)"), KeyboardButton(text="✅ Murojaatlar (Javob berilgan)")],
+            [KeyboardButton(text="📥 Umumiy holatni yuklab olish"), KeyboardButton(text="👥 Foydalanuvchilar")],
             [KeyboardButton(text="🔄 Qayta boshlash")],
         ],
         resize_keyboard=True,
@@ -73,12 +85,7 @@ def dekan_menu() -> ReplyKeyboardMarkup:
 def admin_answer_kb(appeal_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="✍️ Javob berish",
-                    callback_data=f"answer:{appeal_id}",
-                )
-            ]
+            [InlineKeyboardButton(text="✍️ Javob berish", callback_data=f"answer:{appeal_id}")]
         ]
     )
 
@@ -89,14 +96,8 @@ def admin_list_pager_kb(status: str, offset: int, limit: int) -> InlineKeyboardM
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(
-                    text="⬅️ Oldingi",
-                    callback_data=f"list:{status}:{prev_offset}",
-                ),
-                InlineKeyboardButton(
-                    text="➡️ Keyingi",
-                    callback_data=f"list:{status}:{next_offset}",
-                ),
+                InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"list:{status}:{prev_offset}"),
+                InlineKeyboardButton(text="➡️ Keyingi",  callback_data=f"list:{status}:{next_offset}"),
             ]
         ]
     )
@@ -106,41 +107,12 @@ def broadcast_confirm_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="✅ Tasdiqlash", callback_data="broadcast:confirm"),
+                InlineKeyboardButton(text="✅ Tasdiqlash",  callback_data="broadcast:confirm"),
                 InlineKeyboardButton(text="❌ Bekor qilish", callback_data="broadcast:cancel"),
             ]
         ]
     )
 
-
-def media_extra_kb() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="✅ Shart emas, yuborish")],
-            [KeyboardButton(text="✍️ Izoh yozish")],
-            [KeyboardButton(text="⬅️ Ortga"), KeyboardButton(text="🔄 Qayta boshlash")],
-        ],
-        resize_keyboard=True,
-    )
-
-
-def export_departments_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="☀️ Kunduzgi", callback_data="export:kun"),
-                InlineKeyboardButton(text="🌙 Kechki", callback_data="export:kech"),
-            ],
-            [
-                InlineKeyboardButton(text="🎓 Magistratura", callback_data="export:mag"),
-                InlineKeyboardButton(text="🏫 Sirtqi", callback_data="export:sirt"),
-            ],
-            [
-                InlineKeyboardButton(text="🩺 Tibbiyot", callback_data="export:med"),
-                InlineKeyboardButton(text="📊 Barchasi", callback_data="export:all"),
-            ]
-        ]
-    )
 
 def users_list_pager_kb(offset: int, limit: int, total: int) -> InlineKeyboardMarkup:
     prev_offset = max(0, offset - limit)
@@ -149,8 +121,5 @@ def users_list_pager_kb(offset: int, limit: int, total: int) -> InlineKeyboardMa
     if offset > 0:
         buttons.append(InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"users_list:{prev_offset}"))
     if next_offset < total:
-        buttons.append(InlineKeyboardButton(text="➡️ Keyingi", callback_data=f"users_list:{next_offset}"))
-    
+        buttons.append(InlineKeyboardButton(text="➡️ Keyingi",  callback_data=f"users_list:{next_offset}"))
     return InlineKeyboardMarkup(inline_keyboard=[buttons] if buttons else [])
-
-

@@ -2,14 +2,14 @@ from aiogram.fsm.state import State, StatesGroup
 
 
 class MurojaatStates(StatesGroup):
-    department = State()    # Dekanat tanlash
-    group_name = State()    # Guruh kiritish
-    full_name = State()     # F.I.SH
-    passport = State()      # Pasport seriya va raqami
-    phone = State()         # Telefon raqami
-    body = State()          # Murojaat matni yoki media
-    confirm_media = State() # Mediani tasdiqlash yoki izoh yozish
-    media_comment = State() # Media uchun izoh yozish holati
+    recipient    = State()   # Kimga murojaat: dekan / ayol_hodim
+    group_name   = State()   # Guruh kiritish
+    full_name    = State()   # F.I.SH
+    passport     = State()   # Pasport seriya va raqami
+    phone        = State()   # Telefon raqami
+    body         = State()   # Murojaat matni yoki media
+    confirm_media = State()  # Mediani tasdiqlash yoki izoh yozish
+    media_comment = State()  # Media uchun izoh yozish holati
 
 
 class AdminAnswerStates(StatesGroup):
@@ -21,8 +21,9 @@ class AdminSearchStates(StatesGroup):
 
 
 class AdminBroadcastStates(StatesGroup):
-    waiting_message = State()
+    waiting_message   = State()
     confirm_broadcast = State()
+
 
 class AdminBackupStates(StatesGroup):
     waiting_restore_file = State()

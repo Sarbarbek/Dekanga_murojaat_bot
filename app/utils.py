@@ -4,19 +4,13 @@ from app.config import Settings
 
 
 def get_admin_role(settings: Settings, user_id: int) -> str | None:
-    """Admin rolini aniqlash: 'kun', 'kech', 'mag' yoki 'total' (super admin uchun)"""
-    if user_id in settings.kun_dekan_ids:
-        return "kun"
-    if user_id in settings.kech_dekan_ids:
-        return "kech"
-    if user_id in settings.mag_dekan_ids:
-        return "mag"
-    if user_id in settings.sirt_dekan_ids:
-        return "sirt"
-    if user_id in settings.med_dekan_ids:
-        return "med"
+    """Admin rolini aniqlash: 'dekan', 'ayol_hodim' yoki 'super'"""
     if user_id in settings.super_admin_ids:
-        return "total"
+        return "super"
+    if user_id in settings.dekan_ids:
+        return "dekan"
+    if user_id in settings.ayol_hodim_ids:
+        return "ayol_hodim"
     return None
 
 
