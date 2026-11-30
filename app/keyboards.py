@@ -13,7 +13,7 @@ def recipient_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="👨‍💼 Dekan")],
-            [KeyboardButton(text="👩 Ayol hodim")],
+            [KeyboardButton(text="👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)")],
             [KeyboardButton(text="🔄 Qayta boshlash")],
         ],
         resize_keyboard=True,

@@ -34,7 +34,7 @@ router = Router(name=__name__)
 
 RECIPIENT_LABELS = {
     "dekan":      "👨‍💼 DEKAN",
-    "ayol_hodim": "👩 AYOL HODIM",
+    "ayol_hodim": "👩 TALABALARNING IJTIMOIY FAOLLIGINI QO'LLAB-QUVVATLASH BO'YICHA MAS'UL",
 }
 
 
@@ -52,7 +52,10 @@ async def admin_cmd(
         await message.answer("Salom, Super Admin! 👋", reply_markup=admin_menu())
     else:
         role = get_admin_role(settings, message.from_user.id)
-        role_labels = {"dekan": "Dekan", "ayol_hodim": "Ayol hodim"}
+        role_labels = {
+            "dekan": "Dekan",
+            "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul"
+        }
         label = role_labels.get(role or "", "Xodim")
         await message.answer(
             f"Xush kelibsiz, {label}! 👋\n"
@@ -81,7 +84,7 @@ async def admin_statistics(
         f"Bugun kelgan yangi: {stats['today_new']}\n\n"
         "📌 *Bo'yicha:*\n"
         f"└ Dekanga: {stats.get('dekan_total', 0)} (yangi: {stats.get('dekan_new', 0)})\n"
-        f"└ Ayol hodimga: {stats.get('ayol_total', 0)} (yangi: {stats.get('ayol_new', 0)})"
+        f"└ Mas'ulga (ayol-qizlar uchun): {stats.get('ayol_total', 0)} (yangi: {stats.get('ayol_new', 0)})"
     )
     await message.answer(text, parse_mode="Markdown")
 
@@ -219,7 +222,7 @@ async def _send_excel(
 
     rec_map = {
         "dekan":      "Dekan",
-        "ayol_hodim": "Ayol hodim",
+        "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)",
     }
     status_map = {
         "answered": "Javob berilgan",
@@ -382,7 +385,7 @@ async def answer_finish(
     info = await db.get_murojaat_info(appeal_id)
     rec_key = (info or {}).get("recipient_key", "dekan")
     if rec_key == "ayol_hodim":
-        title = "Ayol hodimdan javob"
+        title = "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’uldan javob"
     else:
         title = "Dekan tomonidan javob"
 

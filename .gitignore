@@ -35,6 +35,10 @@ venv.bak/
 .pytest_cache/
 pytest_output.txt
 
+# Logs
+logs/
+*.log
+
 # Databases
 *.sqlite3
 *.db

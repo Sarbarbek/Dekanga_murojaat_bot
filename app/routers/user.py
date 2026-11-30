@@ -27,6 +27,7 @@ router = Router(name=__name__)
 # Kimga murojaat qilish mumkin
 RECIPIENTS = {
     "👨‍💼 Dekan":    "dekan",
+    "👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)": "ayol_hodim",
     "👩 Ayol hodim": "ayol_hodim",
 }
 
@@ -386,7 +387,7 @@ async def _finish_appeal(
     rec_name    = data.get("recipient",   "👨‍💼 Dekan").upper()
     file_id     = data.get("file_id")
     file_type   = data.get("file_type",   "text")
-    body_text   = data.get("body_text",   "").upper()
+    body_text   = data.get("body_text",   "")
 
     appeal_id = await db.create_murojaat(
         user_id=message.from_user.id,

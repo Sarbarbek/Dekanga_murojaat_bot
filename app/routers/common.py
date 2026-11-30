@@ -39,7 +39,7 @@ async def start_cmd(
             role = get_admin_role(settings, message.from_user.id)
             role_labels = {
                 "dekan":      "Dekan",
-                "ayol_hodim": "Ayol hodim",
+                "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul",
             }
             label = role_labels.get(role or "", "Xodim")
             menu  = staff_menu()
@@ -61,7 +61,7 @@ async def start_cmd(
             "<b>TOSHKENT KIMYO XALQARO UNIVERSITETI NAMANGAN FILIALI\n"
             "Filologiya fakulteti dekanatiga murojaat botiga xush kelibsiz.</b>\n\n"
             "Ushbu bot orqali siz murojaatingizni to'g'ridan-to'g'ri dekan yoki "
-            "ayol hodimimizga yuborishingiz mumkin.\n\n"
+            "talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ulga (ayol-qizlar uchun) yuborishingiz mumkin.\n\n"
             "Kimga murojaat qilmoqchisiz?"
         )
         if has_photo:
