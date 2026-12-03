@@ -1,10 +1,12 @@
 import asyncio
 import logging
 import os
+import sys
 from logging.handlers import RotatingFileHandler
 
 from aiogram import Bot, Dispatcher
 
+from app.auto_updater import auto_update_task
 from app.config import load_settings
 from app.db import Database
 from app.routers import admin, common, user
@@ -116,12 +118,28 @@ async def main() -> None:
     # Orqa fonda ishlash uchun vazifalar:
     asyncio.create_task(sync_time_task())
     asyncio.create_task(schedule_daily_backup(bot, db, settings.super_admin_ids))
+    update_task = asyncio.create_task(
+        auto_update_task(dp, bot, settings.super_admin_ids, interval_seconds=60)
+    )
 
+    need_restart = False
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot)
     finally:
+        if update_task.done() and not update_task.cancelled():
+            try:
+                need_restart = bool(update_task.result())
+            except Exception:
+                need_restart = False
+        else:
+            update_task.cancel()
         await db.close()
+        await bot.session.close()
+
+    if need_restart:
+        logging.info("Yangilanish sababli jarayon qayta ishga tushirish kodi (exit 1) bilan yakunlanmoqda...")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
