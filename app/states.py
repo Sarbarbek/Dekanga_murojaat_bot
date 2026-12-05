@@ -3,6 +3,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 class MurojaatStates(StatesGroup):
     recipient    = State()   # Kimga murojaat: dekan / ayol_hodim
+    appeal_mode  = State()   # Ochiq yoki anonim murojaat
     group_name   = State()   # Guruh kiritish
     full_name    = State()   # F.I.SH
     passport     = State()   # Pasport seriya va raqami

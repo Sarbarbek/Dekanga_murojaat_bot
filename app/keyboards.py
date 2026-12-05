@@ -33,6 +33,17 @@ def other_services_kb() -> InlineKeyboardMarkup:
     )
 
 
+def appeal_mode_kb() -> ReplyKeyboardMarkup:
+    """Ochiq yoki anonim murojaat tanlash klaviaturasi."""
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="📝 Ochiq murojaat"), KeyboardButton(text="🕵️ Anonim murojaat")],
+            [KeyboardButton(text="⬅️ Ortga"), KeyboardButton(text="🔄 Qayta boshlash")],
+        ],
+        resize_keyboard=True,
+    )
+
+
 def back_kb() -> ReplyKeyboardMarkup:
     """'Ortga' va 'Qayta boshlash' tugmali klaviatura."""
     return ReplyKeyboardMarkup(

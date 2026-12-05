@@ -8,6 +8,7 @@ from app.config import Settings
 from app.db import Database
 from app.keyboards import (
     admin_answer_kb,
+    appeal_mode_kb,
     recipient_kb,
     other_services_kb,
     back_kb,
@@ -75,12 +76,60 @@ async def appeal_recipient(message: types.Message, state: FSMContext) -> None:
 
     await message.answer(
         f"✅ <b>{message.text}</b> tanlandi.\n\n"
-        "Guruhingizni kiriting:\n"
-        "(masalan: ISE_N-23UA)",
+        "Murojaat turini tanlang:\n"
+        "• <b>📝 Ochiq murojaat</b> — shaxsiy ma'lumotlaringiz bilan\n"
+        "• <b>🕵️ Anonim murojaat</b> — shaxsingiz sir saqlangan holda",
         parse_mode="HTML",
-        reply_markup=back_kb(),
+        reply_markup=appeal_mode_kb(),
     )
-    await state.set_state(MurojaatStates.group_name)
+    await state.set_state(MurojaatStates.appeal_mode)
+
+
+# ─── 1.5. Murojaat turi (Ochiq / Anonim) ────────────────────────────────────
+
+@router.message(MurojaatStates.appeal_mode)
+async def appeal_mode_select(message: types.Message, state: FSMContext) -> None:
+    if message.text == "⬅️ Ortga":
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+    if message.text == "🔄 Qayta boshlash":
+        await state.clear()
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+
+    if message.text == "📝 Ochiq murojaat":
+        await state.update_data(is_anonymous=False)
+        await message.answer(
+            "Guruhingizni kiriting:\n"
+            "(masalan: ISE_N-23UA)",
+            reply_markup=back_kb(),
+        )
+        await state.set_state(MurojaatStates.group_name)
+        return
+
+    if message.text == "🕵️ Anonim murojaat":
+        await state.update_data(
+            is_anonymous=True,
+            group_name="Anonim",
+            full_name="Anonim",
+            passport="Anonim",
+            phone="Anonim",
+        )
+        await message.answer(
+            "🕵️ <b>Anonim murojaat</b> tanlandi (shaxsingiz sir saqlanadi).\n\n"
+            "Murojaatingizni yozib yuboring (yoki rasm/video/hujjat/audio yuboring):",
+            parse_mode="HTML",
+            reply_markup=back_kb(),
+        )
+        await state.set_state(MurojaatStates.body)
+        return
+
+    await message.answer(
+        "Iltimos, quyidagi tugmalardan birini tanlang:",
+        reply_markup=appeal_mode_kb(),
+    )
 
 
 # ─── 2. Guruh nomi ───────────────────────────────────────────────────────────
@@ -88,8 +137,8 @@ async def appeal_recipient(message: types.Message, state: FSMContext) -> None:
 @router.message(MurojaatStates.group_name)
 async def appeal_group_name(message: types.Message, state: FSMContext) -> None:
     if message.text == "⬅️ Ortga":
-        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
-        await state.set_state(MurojaatStates.recipient)
+        await message.answer("Murojaat turini tanlang:", reply_markup=appeal_mode_kb())
+        await state.set_state(MurojaatStates.appeal_mode)
         return
     if message.text == "🔄 Qayta boshlash":
         await state.clear()
@@ -218,10 +267,15 @@ async def appeal_body(
     db: Database, bot: types.Bot, settings: Settings
 ) -> None:
     if message.text == "⬅️ Ortga":
-        await message.answer(
-            "Telefon raqamingizni yuboring:", reply_markup=contact_kb()
-        )
-        await state.set_state(MurojaatStates.phone)
+        data = await state.get_data()
+        if data.get("is_anonymous"):
+            await message.answer("Murojaat turini tanlang:", reply_markup=appeal_mode_kb())
+            await state.set_state(MurojaatStates.appeal_mode)
+        else:
+            await message.answer(
+                "Telefon raqamingizni yuboring:", reply_markup=contact_kb()
+            )
+            await state.set_state(MurojaatStates.phone)
         return
     if message.text == "🔄 Qayta boshlash":
         await state.clear()
@@ -419,15 +473,23 @@ async def _finish_appeal(
         f"→ {rec_name}"
     )
 
-    admin_text = (
-        f"📩 <b>YANGI MUROJAAT</b>\n\n"
-        f"👤 <b>F. I. SH:</b> {html.quote(full_name)}\n"
-        f"🆔 <b>PASPORT:</b> {html.quote(passport)}\n"
-        f"📞 <b>TEL:</b> {html.quote(phone)}\n"
-        f"👥 <b>GURUH:</b> {html.quote(group_name)}\n"
-        f"📌 <b>KIMGA:</b> {html.quote(rec_name)}\n\n"
-        f"📝 <b>MATN:</b> {html.quote(body_text) if body_text else '(MEDIA)'}"
-    )
+    if data.get("is_anonymous"):
+        admin_text = (
+            f"📩 <b>YANGI ANONIM MUROJAAT</b>\n\n"
+            f"🕵️ <b>TUR:</b> Anonim murojaat\n"
+            f"📌 <b>KIMGA:</b> {html.quote(rec_name)}\n\n"
+            f"📝 <b>MATN:</b> {html.quote(body_text) if body_text else '(MEDIA)'}"
+        )
+    else:
+        admin_text = (
+            f"📩 <b>YANGI MUROJAAT</b>\n\n"
+            f"👤 <b>F. I. SH:</b> {html.quote(full_name)}\n"
+            f"🆔 <b>PASPORT:</b> {html.quote(passport)}\n"
+            f"📞 <b>TEL:</b> {html.quote(phone)}\n"
+            f"👥 <b>GURUH:</b> {html.quote(group_name)}\n"
+            f"📌 <b>KIMGA:</b> {html.quote(rec_name)}\n\n"
+            f"📝 <b>MATN:</b> {html.quote(body_text) if body_text else '(MEDIA)'}"
+        )
 
     # Kimga yuborish aniqlanadi
     if rec_key == "dekan":
