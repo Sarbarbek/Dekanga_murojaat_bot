@@ -172,10 +172,18 @@ async def _send_murojaatlar_page(
         body_short  = body_text.replace("\n", " ")[:130]
         uname_line  = f' | <a href="https://t.me/{username}">@{username}</a>' if username else ""
         rec_label   = RECIPIENT_LABELS.get(rec_key or "dekan", "DEKAN")
+        if full_name == "Anonim":
+            author_line = (
+                f"🕵️ Anonim [ID: <code>{user_id}</code>]{uname_line}"
+                if role == "super"
+                else "🕵️ Anonim"
+            )
+        else:
+            author_line = f"{html.quote(full_name)} ({html.quote(group_name)}){uname_line}"
         lines.append(
             f"{icon} #{appeal_id} | {created_at} | {rec_label}\n"
-            f"{full_name} ({group_name}){uname_line}\n"
-            f"{body_short}"
+            f"{author_line}\n"
+            f"{html.quote(body_short)}"
         )
 
     await message.answer(
@@ -240,10 +248,18 @@ async def admin_list_pager(
         body_short = body_text.replace("\n", " ")[:130]
         uname_line = f' | <a href="https://t.me/{username}">@{username}</a>' if username else ""
         rec_label  = RECIPIENT_LABELS.get(rec_key or "dekan", "DEKAN")
+        if full_name == "Anonim":
+            author_line = (
+                f"🕵️ Anonim [ID: <code>{user_id}</code>]{uname_line}"
+                if role == "super"
+                else "🕵️ Anonim"
+            )
+        else:
+            author_line = f"{html.quote(full_name)} ({html.quote(group_name)}){uname_line}"
         lines.append(
             f"#{appeal_id} | {created_at} | {rec_label}\n"
-            f"{full_name} ({group_name}){uname_line}\n"
-            f"{body_short}"
+            f"{author_line}\n"
+            f"{html.quote(body_short)}"
         )
 
     await msg.edit_text(
@@ -292,6 +308,9 @@ async def _send_excel(
         # r: (id, user_id, username, full_name, passport, phone, group_name,
         #      recipient_key, created_at, answered_at, status, body_text, answer_text)
         data = list(r)
+        if data[3] == "Anonim" and role != "super":
+            data[1] = "Anonim"
+            data[2] = "Anonim"
         data[7]  = rec_map.get(data[7], data[7])    # recipient_key → label
         data[10] = status_map.get(data[10], data[10])  # status → o'zbek
         if data[6]:

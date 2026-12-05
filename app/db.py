@@ -401,11 +401,13 @@ class Database:
         async with pool.acquire() as conn:
             if role == "ayol_hodim":
                 total_count = await conn.fetchval(
-                    "SELECT COUNT(DISTINCT user_id) FROM murojaatlar WHERE recipient_key = 'ayol_hodim'"
+                    "SELECT COUNT(DISTINCT user_id) FROM murojaatlar "
+                    "WHERE recipient_key = 'ayol_hodim' AND full_name != 'Anonim'"
                 )
                 phone_count = await conn.fetchval(
                     "SELECT COUNT(DISTINCT user_id) FROM murojaatlar "
-                    "WHERE recipient_key = 'ayol_hodim' AND phone IS NOT NULL AND phone != ''"
+                    "WHERE recipient_key = 'ayol_hodim' AND full_name != 'Anonim' "
+                    "AND phone IS NOT NULL AND phone != ''"
                 )
                 rows = await conn.fetch(
                     """
@@ -413,12 +415,51 @@ class Database:
                            (SELECT m.phone FROM murojaatlar m
                             WHERE m.user_id = u.user_id
                               AND m.recipient_key = 'ayol_hodim'
+                              AND m.full_name != 'Anonim'
                               AND m.phone IS NOT NULL AND m.phone != ''
                             ORDER BY m.id DESC LIMIT 1) as phone
                     FROM users u
                     WHERE EXISTS (
                         SELECT 1 FROM murojaatlar m2
-                        WHERE m2.user_id = u.user_id AND m2.recipient_key = 'ayol_hodim'
+                        WHERE m2.user_id = u.user_id
+                          AND m2.recipient_key = 'ayol_hodim'
+                          AND m2.full_name != 'Anonim'
+                    )
+                    ORDER BY u.created_at DESC
+                    LIMIT $1 OFFSET $2
+                    """,
+                    limit, offset
+                )
+            elif role == "dekan":
+                total_count = await conn.fetchval(
+                    """
+                    SELECT COUNT(*) FROM users u
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM murojaatlar m WHERE m.user_id = u.user_id
+                    ) OR EXISTS (
+                        SELECT 1 FROM murojaatlar m2
+                        WHERE m2.user_id = u.user_id AND m2.full_name != 'Anonim'
+                    )
+                    """
+                )
+                phone_count = await conn.fetchval(
+                    "SELECT COUNT(DISTINCT user_id) FROM murojaatlar "
+                    "WHERE full_name != 'Anonim' AND phone IS NOT NULL AND phone != ''"
+                )
+                rows = await conn.fetch(
+                    """
+                    SELECT u.user_id, u.full_name, u.username, u.created_at,
+                           (SELECT m.phone FROM murojaatlar m
+                            WHERE m.user_id = u.user_id
+                              AND m.full_name != 'Anonim'
+                              AND m.phone IS NOT NULL AND m.phone != ''
+                            ORDER BY m.id DESC LIMIT 1) as phone
+                    FROM users u
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM murojaatlar m WHERE m.user_id = u.user_id
+                    ) OR EXISTS (
+                        SELECT 1 FROM murojaatlar m2
+                        WHERE m2.user_id = u.user_id AND m2.full_name != 'Anonim'
                     )
                     ORDER BY u.created_at DESC
                     LIMIT $1 OFFSET $2

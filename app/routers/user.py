@@ -473,14 +473,24 @@ async def _finish_appeal(
     )
 
     if data.get("is_anonymous"):
-        admin_text = (
+        tg_name = html.quote(message.from_user.full_name or "Noma'lum")
+        tg_uname = f" (@{html.quote(message.from_user.username)})" if message.from_user.username else ""
+        super_admin_text = (
+            f"📩 <b>YANGI ANONIM MUROJAAT</b>\n\n"
+            f"🕵️ <b>TUR:</b> Anonim murojaat\n"
+            f"👤 <b>TELEGRAM PROFIL:</b> {tg_name}{tg_uname}\n"
+            f"🆔 <b>TELEGRAM ID:</b> <code>{message.from_user.id}</code>\n"
+            f"📌 <b>KIMGA:</b> {html.quote(rec_name)}\n\n"
+            f"📝 <b>MATN:</b> {html.quote(body_text) if body_text else '(MEDIA)'}"
+        )
+        staff_text = (
             f"📩 <b>YANGI ANONIM MUROJAAT</b>\n\n"
             f"🕵️ <b>TUR:</b> Anonim murojaat\n"
             f"📌 <b>KIMGA:</b> {html.quote(rec_name)}\n\n"
             f"📝 <b>MATN:</b> {html.quote(body_text) if body_text else '(MEDIA)'}"
         )
     else:
-        admin_text = (
+        open_text = (
             f"📩 <b>YANGI MUROJAAT</b>\n\n"
             f"👤 <b>F. I. SH:</b> {html.quote(full_name)}\n"
             f"🆔 <b>PASPORT:</b> {html.quote(passport)}\n"
@@ -489,6 +499,8 @@ async def _finish_appeal(
             f"📌 <b>KIMGA:</b> {html.quote(rec_name)}\n\n"
             f"📝 <b>MATN:</b> {html.quote(body_text) if body_text else '(MEDIA)'}"
         )
+        super_admin_text = open_text
+        staff_text = open_text
 
     # Kimga yuborish aniqlanadi
     if rec_key == "dekan":
@@ -497,6 +509,7 @@ async def _finish_appeal(
         targets = list(set(settings.ayol_hodim_ids + settings.super_admin_ids))
 
     for admin_id in targets:
+        msg_text = super_admin_text if admin_id in settings.super_admin_ids else staff_text
         try:
             kb = admin_answer_kb(appeal_id)
             if file_id:
@@ -510,16 +523,16 @@ async def _finish_appeal(
                 sender = send_map.get(file_type)
                 if sender:
                     sent_msg = await sender(
-                        admin_id, file_id, caption=admin_text,
+                        admin_id, file_id, caption=msg_text,
                         parse_mode="HTML", reply_markup=kb
                     )
                 else:
                     sent_msg = await bot.send_message(
-                        admin_id, admin_text, parse_mode="HTML", reply_markup=kb
+                        admin_id, msg_text, parse_mode="HTML", reply_markup=kb
                     )
             else:
                 sent_msg = await bot.send_message(
-                    admin_id, admin_text, parse_mode="HTML", reply_markup=kb
+                    admin_id, msg_text, parse_mode="HTML", reply_markup=kb
                 )
             await db.save_admin_message(appeal_id, admin_id, sent_msg.message_id)
         except Exception:
