@@ -9,6 +9,7 @@ from app.db import Database
 from app.keyboards import (
     admin_answer_kb,
     recipient_kb,
+    other_services_kb,
     back_kb,
     media_extra_kb,
     contact_kb,
@@ -30,6 +31,18 @@ RECIPIENTS = {
     "👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)": "ayol_hodim",
     "👩 Ayol hodim": "ayol_hodim",
 }
+
+
+# ─── Boshqa xizmatlar ────────────────────────────────────────────────────────
+
+@router.message(F.text == "📌 Boshqa xizmatlar", StateFilter("*"))
+async def show_other_services(message: types.Message) -> None:
+    await message.answer(
+        "📌 <b>Boshqa xizmatlar:</b>\n\n"
+        "Kerakli bo'limni tanlang:",
+        parse_mode="HTML",
+        reply_markup=other_services_kb(),
+    )
 
 
 # ─── 1. Kimga murojaat? ──────────────────────────────────────────────────────

@@ -14,9 +14,22 @@ def recipient_kb() -> ReplyKeyboardMarkup:
         keyboard=[
             [KeyboardButton(text="👨‍💼 Dekan")],
             [KeyboardButton(text="👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)")],
+            [KeyboardButton(text="📌 Boshqa xizmatlar")],
             [KeyboardButton(text="🔄 Qayta boshlash")],
         ],
         resize_keyboard=True,
+    )
+
+
+def other_services_kb() -> InlineKeyboardMarkup:
+    """Boshqa xizmatlar uchun havola tugmalari."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="💳 KONTRAKT MASALALARI", url="https://t.me/buxgalteriyanmkiutbot")],
+            [InlineKeyboardButton(text="🌐 cabinet.kiut.uz", url="https://cabinet.kiut.uz/ru/auth/login")],
+            [InlineKeyboardButton(text="📝 Qayta topshirish (RETAKE) imtihonlar", url="https://t.me/retake_imtihonlar_vaqtlari_bot")],
+            [InlineKeyboardButton(text="🎓 QABUL BO'LIMI", url="https://t.me/kiut_nm_admission")],
+        ]
     )
 
 
