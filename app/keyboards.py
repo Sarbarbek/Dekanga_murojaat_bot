@@ -111,23 +111,45 @@ def admin_answered_kb() -> InlineKeyboardMarkup:
     )
 
 
+ADMIN_DIRECTORY: dict[int, str] = {
+    7513652221: "Xumoyun",
+    365271248:  "Elmurod",
+    6369780293: "Abdullatif",
+    1786453315: "Muxtasar",
+}
+
+
 def admin_activity_pager_kb(
     admin_id: int | None, offset: int, limit: int
 ) -> InlineKeyboardMarkup:
     prev_offset = max(0, offset - limit)
     next_offset = offset + limit
     filter_id = admin_id if admin_id is not None else 0
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"act:{filter_id}:{prev_offset}"),
-                InlineKeyboardButton(text="➡️ Keyingi", callback_data=f"act:{filter_id}:{next_offset}"),
-            ],
-            [
-                InlineKeyboardButton(text="🔍 Telegram ID bo'yicha qidirish", callback_data="act_search"),
-            ],
+
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"act:{filter_id}:{prev_offset}"),
+            InlineKeyboardButton(text="➡️ Keyingi", callback_data=f"act:{filter_id}:{next_offset}"),
         ]
-    )
+    ]
+
+    # Adminlarni tanlash tugmalari (2 tadan qatorda)
+    admin_buttons = [
+        InlineKeyboardButton(
+            text=f"{'✅ ' if admin_id == aid else '👤 '}{name} ({aid})",
+            callback_data=f"act:{aid}:0",
+        )
+        for aid, name in ADMIN_DIRECTORY.items()
+    ]
+    for i in range(0, len(admin_buttons), 2):
+        rows.append(admin_buttons[i:i + 2])
+
+    rows.append([
+        InlineKeyboardButton(text="📋 Barchasi", callback_data="act:0:0"),
+        InlineKeyboardButton(text="🔍 ID kiritish", callback_data="act_search"),
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def admin_list_pager_kb(status: str, offset: int, limit: int) -> InlineKeyboardMarkup:

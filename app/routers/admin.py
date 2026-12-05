@@ -17,8 +17,9 @@ from app.time_sync import now_utc5, get_now_utc5_str
 from app.config import Settings
 from app.db import Database
 from app.keyboards import (
-    admin_activity_pager_kb, admin_answered_kb, admin_list_pager_kb, admin_menu,
-    broadcast_confirm_kb, staff_menu, recipient_kb, users_list_pager_kb
+    ADMIN_DIRECTORY, admin_activity_pager_kb, admin_answered_kb,
+    admin_list_pager_kb, admin_menu, broadcast_confirm_kb,
+    staff_menu, recipient_kb, users_list_pager_kb
 )
 from app.states import (
     AdminActivityStates, AdminAnswerStates, AdminSearchStates,
@@ -769,20 +770,25 @@ async def admin_restore_process(
 # ─── Admin faolligi (Super Admin audit) ──────────────────────────────────────
 
 def _format_activity_lines(rows: List[dict], admin_id: Optional[int] = None) -> str:
-    header = (
-        f"🕵️ <b>Admin faolligi (ID: <code>{admin_id}</code>):</b>"
-        if admin_id is not None
-        else "🕵️ <b>Oxirgi admin faolliklari:</b>"
-    )
+    if admin_id is not None:
+        known = ADMIN_DIRECTORY.get(admin_id)
+        label = f"{html.quote(known)} (<code>{admin_id}</code>)" if known else f"ID: <code>{admin_id}</code>"
+        header = f"🕵️ <b>Admin faolligi — {label}:</b>"
+    else:
+        header = "🕵️ <b>Oxirgi admin faolliklari:</b>"
     parts = [header]
     for r in rows:
         role_label = ROLE_NAMES.get(r.get("admin_role") or "", r.get("admin_role") or "")
         uname = f" (@{html.quote(r['username'])})" if r.get("username") else ""
         target = f" | Murojaat #{r['target_id']}" if r.get("target_id") else ""
         details = f"\n└ {html.quote(r['details'][:150])}" if r.get("details") else ""
+        dir_name = ADMIN_DIRECTORY.get(r["admin_id"])
+        display_name = r.get("admin_name") or dir_name or "Noma'lum"
+        if dir_name and dir_name.lower() not in display_name.lower():
+            display_name = f"{dir_name} / {display_name}"
         parts.append(
             f"• <b>{html.quote(r['action'])}</b>{target} — <i>{r['created_at']}</i>\n"
-            f"  👤 {html.quote(r.get('admin_name') or 'Nomalum')}{uname}\n"
+            f"  👤 {html.quote(display_name)}{uname}\n"
             f"  🆔 <code>{r['admin_id']}</code> | {html.quote(role_label)}"
             f"{details}"
         )
@@ -801,7 +807,7 @@ async def admin_activity_list(
     if not rows:
         await message.answer(
             "🕵️ Hozircha admin faolligi yozuvlari yo'q.\n"
-            "Adminlar murojaatlarga javob berganda yoki amal bajarganda bu yerda ko'rinadi.",
+            "Quyidan kerakli adminni tanlashingiz mumkin:",
             reply_markup=admin_activity_pager_kb(None, 0, limit),
         )
         return
@@ -833,15 +839,36 @@ async def admin_activity_pager(
     limit = 8
     rows = await db.list_admin_activities(admin_id=admin_id, limit=limit, offset=offset)
     if not rows:
-        await call.answer("Boshqa yozuvlar topilmadi", show_alert=True)
+        if offset > 0:
+            await call.answer("Boshqa yozuvlar topilmadi", show_alert=True)
+            return
+        if call.message:
+            if admin_id is not None:
+                known = ADMIN_DIRECTORY.get(admin_id)
+                label = f"<b>{html.quote(known)}</b> (<code>{admin_id}</code>)" if known else f"<code>{admin_id}</code>"
+                empty_text = f"🕵️ {label} bo'yicha hozircha faollik yozuvlari yo'q."
+            else:
+                empty_text = "🕵️ Hozircha admin faolligi yozuvlari yo'q."
+            try:
+                await call.message.edit_text(
+                    empty_text,
+                    parse_mode="HTML",
+                    reply_markup=admin_activity_pager_kb(admin_id, 0, limit),
+                )
+            except Exception:
+                pass
+        await call.answer()
         return
 
     if call.message:
-        await call.message.edit_text(
-            _format_activity_lines(rows, admin_id=admin_id),
-            parse_mode="HTML",
-            reply_markup=admin_activity_pager_kb(admin_id, offset, limit),
-        )
+        try:
+            await call.message.edit_text(
+                _format_activity_lines(rows, admin_id=admin_id),
+                parse_mode="HTML",
+                reply_markup=admin_activity_pager_kb(admin_id, offset, limit),
+            )
+        except Exception:
+            pass
     await call.answer()
 
 
