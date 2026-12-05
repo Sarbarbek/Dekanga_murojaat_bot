@@ -32,6 +32,10 @@ async def auto_update_task(
     Agar yangi commit bo'lsa, kodni yangilab pollingni to'xtatadi
     (NSSM servisi esa jarayonni avtomatik qayta ishga tushiradi).
     """
+    if os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_PROJECT_ID"):
+        logger.info("Railway muhiti aniqlandi — ichki auto-update o'chirildi (Railway o'zi deploy qiladi).")
+        return False
+
     enabled = os.getenv("AUTO_UPDATE", "true").strip().lower()
     if enabled in ("0", "false", "no", "off"):
         logger.info("Avtomatik yangilanish (AUTO_UPDATE) o'chirilgan.")
