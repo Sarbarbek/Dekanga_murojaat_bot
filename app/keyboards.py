@@ -12,7 +12,7 @@ def recipient_kb() -> ReplyKeyboardMarkup:
     """Kimga murojaat qilish tanlash klaviaturasi."""
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="👨‍💼 Dekan")],
+            [KeyboardButton(text="👨‍💼 Filologiya dekani")],
             [KeyboardButton(text="👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)")],
             [KeyboardButton(text="📌 Boshqa xizmatlar")],
             [KeyboardButton(text="🔄 Qayta boshlash")],

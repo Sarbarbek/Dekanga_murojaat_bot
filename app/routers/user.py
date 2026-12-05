@@ -27,6 +27,7 @@ router = Router(name=__name__)
 
 # Kimga murojaat qilish mumkin
 RECIPIENTS = {
+    "👨‍💼 Filologiya dekani": "dekan",
     "👨‍💼 Dekan":    "dekan",
     "👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)": "ayol_hodim",
     "👩 Ayol hodim": "ayol_hodim",
@@ -75,7 +76,7 @@ async def appeal_recipient(message: types.Message, state: FSMContext) -> None:
     await message.answer(
         f"✅ <b>{message.text}</b> tanlandi.\n\n"
         "Guruhingizni kiriting:\n"
-        "(masalan: FIL_N-23UA)",
+        "(masalan: ISE_N-23UA)",
         parse_mode="HTML",
         reply_markup=back_kb(),
     )
@@ -99,7 +100,7 @@ async def appeal_group_name(message: types.Message, state: FSMContext) -> None:
     group_input = message.text.strip().upper()
     if len(group_input) > 15:
         await message.answer(
-            "⚠️ Guruh nomi juda uzun! Iltimos, to'g'ri kiriting (masalan: FIL_N-23UA):"
+            "⚠️ Guruh nomi juda uzun! Iltimos, to'g'ri kiriting (masalan: ISE_N-23UA):"
         )
         return
 
@@ -108,7 +109,7 @@ async def appeal_group_name(message: types.Message, state: FSMContext) -> None:
         f"Foydalanuvchi ({message.from_user.id}) guruh: {group_input}"
     )
     await message.answer(
-        "Ism, familiyangizni to'liq kiriting (masalan: Karimov Jasur):",
+        "Ism, familiyangizni to'liq kiriting (masalan: Akbaraliyev Sarbarbek):",
         reply_markup=back_kb(),
     )
     await state.set_state(MurojaatStates.full_name)
@@ -131,7 +132,7 @@ async def appeal_full_name(message: types.Message, state: FSMContext) -> None:
     await state.update_data(full_name=message.text.strip())
     await message.answer(
         "Rasmiy murojaat uchun pasport seriya va raqamingizni kiriting\n"
-        "(masalan: AA1234567):",
+        "(masalan: AD1234567):",
         reply_markup=back_kb(),
     )
     await state.set_state(MurojaatStates.passport)
@@ -155,7 +156,7 @@ async def appeal_passport(message: types.Message, state: FSMContext) -> None:
     text = re.sub(r'\s+', '', (message.text or "").strip()).upper()
     if not re.match(r'^[A-Z]{2}\d{7}$', text):
         await message.answer(
-            "⚠️ Pasport formatini to'g'ri kiriting (masalan: AA1234567):"
+            "⚠️ Pasport formatini to'g'ri kiriting (masalan: AD1234567):"
         )
         return
 
@@ -397,7 +398,7 @@ async def _finish_appeal(
     phone       = data.get("phone",       "Noma'lum")
     group_name  = data.get("group_name",  "Noma'lum").upper()
     rec_key     = data.get("recipient_key", "dekan")
-    rec_name    = data.get("recipient",   "👨‍💼 Dekan").upper()
+    rec_name    = data.get("recipient",   "👨‍💼 Filologiya dekani").upper()
     file_id     = data.get("file_id")
     file_type   = data.get("file_type",   "text")
     body_text   = data.get("body_text",   "")

@@ -38,7 +38,7 @@ async def start_cmd(
         else:
             role = get_admin_role(settings, message.from_user.id)
             role_labels = {
-                "dekan":      "Dekan",
+                "dekan":      "Filologiya dekani",
                 "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul",
             }
             label = role_labels.get(role or "", "Xodim")

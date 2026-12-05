@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 router = Router(name=__name__)
 
 RECIPIENT_LABELS = {
-    "dekan":      "👨‍💼 DEKAN",
+    "dekan":      "👨‍💼 FILOLOGIYA DEKANI",
     "ayol_hodim": "👩 TALABALARNING IJTIMOIY FAOLLIGINI QO'LLAB-QUVVATLASH BO'YICHA MAS'UL",
 }
 
@@ -53,7 +53,7 @@ async def admin_cmd(
     else:
         role = get_admin_role(settings, message.from_user.id)
         role_labels = {
-            "dekan": "Dekan",
+            "dekan": "Filologiya dekani",
             "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul"
         }
         label = role_labels.get(role or "", "Xodim")
@@ -221,7 +221,7 @@ async def _send_excel(
         cell.font = bold_font
 
     rec_map = {
-        "dekan":      "Dekan",
+        "dekan":      "Filologiya dekani",
         "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)",
     }
     status_map = {
@@ -387,7 +387,7 @@ async def answer_finish(
     if rec_key == "ayol_hodim":
         title = "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’uldan javob"
     else:
-        title = "Dekan tomonidan javob"
+        title = "Filologiya dekani tomonidan javob"
 
     try:
         await bot.send_message(
