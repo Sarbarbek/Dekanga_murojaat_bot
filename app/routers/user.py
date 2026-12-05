@@ -21,6 +21,7 @@ from app.states import MurojaatStates
 from app.media_security import MediaSecurityChecker
 from app.utils import is_admin, is_super_admin
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -201,7 +202,6 @@ async def appeal_passport(message: types.Message, state: FSMContext) -> None:
         await state.set_state(MurojaatStates.recipient)
         return
 
-    import re
     text = re.sub(r'\s+', '', (message.text or "").strip()).upper()
     if not re.match(r'^[A-Z]{2}\d{7}$', text):
         await message.answer(
@@ -238,7 +238,6 @@ async def appeal_phone(message: types.Message, state: FSMContext) -> None:
         if not phone.startswith('+'):
             phone = '+' + phone
     else:
-        import re
         text_phone = re.sub(r'\D', '', (message.text or "").strip())
         if len(text_phone) == 9:
             phone = f"+998{text_phone}"

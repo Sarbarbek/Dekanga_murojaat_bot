@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncpg
 from typing import Optional, Tuple, List, Any, Dict
 from datetime import datetime
-from app.time_sync import now_utc5, get_now_utc5_str
+from app.time_sync import now_utc5
 
 
 class Database:

@@ -61,7 +61,6 @@ async def main() -> None:
     if not os.path.exists("logs"):
         os.makedirs("logs")
 
-    import datetime
     def get_time_utc5(*args):
         return now_utc5().timetuple()
 
