@@ -118,22 +118,29 @@ async def main() -> None:
     # Orqa fonda ishlash uchun vazifalar:
     asyncio.create_task(sync_time_task())
     asyncio.create_task(schedule_daily_backup(bot, db, settings.super_admin_ids))
-    update_task = asyncio.create_task(
-        auto_update_task(dp, bot, settings.super_admin_ids, interval_seconds=60)
-    )
+
+    is_railway = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_PROJECT_ID"))
+    update_task = None
+    if is_railway:
+        logging.info("Railway muhiti aniqlandi — ichki auto-update o'chirildi (Railway o'zi deploy qiladi).")
+    else:
+        update_task = asyncio.create_task(
+            auto_update_task(dp, bot, settings.super_admin_ids, interval_seconds=60)
+        )
 
     need_restart = False
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot)
     finally:
-        if update_task.done() and not update_task.cancelled():
-            try:
-                need_restart = bool(update_task.result())
-            except Exception:
-                need_restart = False
-        else:
-            update_task.cancel()
+        if update_task is not None:
+            if update_task.done() and not update_task.cancelled():
+                try:
+                    need_restart = bool(update_task.result())
+                except Exception:
+                    need_restart = False
+            else:
+                update_task.cancel()
         await db.close()
         await bot.session.close()
 
