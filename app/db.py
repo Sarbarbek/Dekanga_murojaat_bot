@@ -395,28 +395,55 @@ class Database:
             )
 
     async def get_users_list(
-        self, offset: int = 0, limit: int = 30
+        self, offset: int = 0, limit: int = 30, role: Optional[str] = None
     ) -> Tuple[List[dict], int, int]:
         pool = self._get_pool()
         async with pool.acquire() as conn:
-            total_count = await conn.fetchval("SELECT COUNT(*) FROM users")
-            phone_count = await conn.fetchval(
-                "SELECT COUNT(DISTINCT user_id) FROM murojaatlar "
-                "WHERE phone IS NOT NULL AND phone != ''"
-            )
-            rows = await conn.fetch(
-                """
-                SELECT u.user_id, u.full_name, u.username, u.created_at,
-                       (SELECT m.phone FROM murojaatlar m
-                        WHERE m.user_id=u.user_id
-                          AND m.phone IS NOT NULL AND m.phone!=''
-                        ORDER BY m.id DESC LIMIT 1) as phone
-                FROM users u
-                ORDER BY u.created_at DESC
-                LIMIT $1 OFFSET $2
-                """,
-                limit, offset
-            )
+            if role == "ayol_hodim":
+                total_count = await conn.fetchval(
+                    "SELECT COUNT(DISTINCT user_id) FROM murojaatlar WHERE recipient_key = 'ayol_hodim'"
+                )
+                phone_count = await conn.fetchval(
+                    "SELECT COUNT(DISTINCT user_id) FROM murojaatlar "
+                    "WHERE recipient_key = 'ayol_hodim' AND phone IS NOT NULL AND phone != ''"
+                )
+                rows = await conn.fetch(
+                    """
+                    SELECT u.user_id, u.full_name, u.username, u.created_at,
+                           (SELECT m.phone FROM murojaatlar m
+                            WHERE m.user_id = u.user_id
+                              AND m.recipient_key = 'ayol_hodim'
+                              AND m.phone IS NOT NULL AND m.phone != ''
+                            ORDER BY m.id DESC LIMIT 1) as phone
+                    FROM users u
+                    WHERE EXISTS (
+                        SELECT 1 FROM murojaatlar m2
+                        WHERE m2.user_id = u.user_id AND m2.recipient_key = 'ayol_hodim'
+                    )
+                    ORDER BY u.created_at DESC
+                    LIMIT $1 OFFSET $2
+                    """,
+                    limit, offset
+                )
+            else:
+                total_count = await conn.fetchval("SELECT COUNT(*) FROM users")
+                phone_count = await conn.fetchval(
+                    "SELECT COUNT(DISTINCT user_id) FROM murojaatlar "
+                    "WHERE phone IS NOT NULL AND phone != ''"
+                )
+                rows = await conn.fetch(
+                    """
+                    SELECT u.user_id, u.full_name, u.username, u.created_at,
+                           (SELECT m.phone FROM murojaatlar m
+                            WHERE m.user_id=u.user_id
+                              AND m.phone IS NOT NULL AND m.phone!=''
+                            ORDER BY m.id DESC LIMIT 1) as phone
+                    FROM users u
+                    ORDER BY u.created_at DESC
+                    LIMIT $1 OFFSET $2
+                    """,
+                    limit, offset
+                )
             return [dict(r) for r in rows], total_count, phone_count
 
     async def get_all_users_count(self) -> int:

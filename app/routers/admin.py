@@ -630,7 +630,7 @@ async def admin_users_list_handler(
     role = get_admin_role(settings, message.from_user.id)
     if role is None:
         return
-    await _send_users_page(message.chat.id, message.bot, db, 0)
+    await _send_users_page(message.chat.id, message.bot, db, 0, role=role)
 
 
 @router.callback_query(F.data.startswith("users_list:"))
@@ -645,7 +645,7 @@ async def admin_users_list_callback(
     offset = int(call.data.split(":")[1])
     try:
         await _send_users_page(
-            call.message.chat.id, call.bot, db, offset, call.message.message_id  # type: ignore
+            call.message.chat.id, call.bot, db, offset, call.message.message_id, role=role  # type: ignore
         )
     except Exception as e:
         logger.error(f"users_list pagination error: {e}")
@@ -654,10 +654,10 @@ async def admin_users_list_callback(
 
 async def _send_users_page(
     chat_id: int, bot: types.Bot, db: Database,
-    offset: int, message_id: int = None
+    offset: int, message_id: int = None, role: Optional[str] = None
 ) -> None:
     limit = 20
-    users, total_count, phone_count = await db.get_users_list(offset, limit)
+    users, total_count, phone_count = await db.get_users_list(offset, limit, role=role)
 
     text = f"👥 Foydalanuvchilar (Jami: {total_count} | 📱 {phone_count}):\n\n"
     for i, u in enumerate(users, start=offset + 1):
