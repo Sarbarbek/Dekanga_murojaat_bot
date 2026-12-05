@@ -73,6 +73,18 @@ class Database:
                     message_id BIGINT NOT NULL,
                     PRIMARY KEY (appeal_id, chat_id, message_id)
                 );
+
+                CREATE TABLE IF NOT EXISTS admin_activity_logs (
+                    id          SERIAL PRIMARY KEY,
+                    admin_id    BIGINT NOT NULL,
+                    admin_name  VARCHAR(255),
+                    username    VARCHAR(255),
+                    admin_role  VARCHAR(50),
+                    action      VARCHAR(100) NOT NULL,
+                    target_id   BIGINT,
+                    details     TEXT,
+                    created_at  TIMESTAMP NOT NULL
+                );
             """)
 
     async def close(self) -> None:
@@ -152,6 +164,65 @@ class Database:
                 appeal_id,
             )
             return [(r["chat_id"], r["message_id"]) for r in rows]
+
+    async def log_admin_activity(
+        self,
+        *,
+        admin_id: int,
+        admin_name: str,
+        username: Optional[str],
+        admin_role: str,
+        action: str,
+        target_id: Optional[int] = None,
+        details: Optional[str] = None,
+    ) -> None:
+        now = now_utc5().replace(tzinfo=None)
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO admin_activity_logs
+                    (admin_id, admin_name, username, admin_role, action, target_id, details, created_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                """,
+                admin_id, admin_name, username, admin_role, action, target_id, details, now,
+            )
+
+    async def list_admin_activities(
+        self,
+        *,
+        admin_id: Optional[int] = None,
+        limit: int = 10,
+        offset: int = 0,
+    ) -> List[dict]:
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            if admin_id is not None:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, admin_id, admin_name, username, admin_role,
+                           action, target_id, details,
+                           TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at
+                    FROM admin_activity_logs
+                    WHERE admin_id = $1
+                    ORDER BY id DESC
+                    LIMIT $2 OFFSET $3
+                    """,
+                    admin_id, limit, offset,
+                )
+            else:
+                rows = await conn.fetch(
+                    """
+                    SELECT id, admin_id, admin_name, username, admin_role,
+                           action, target_id, details,
+                           TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at
+                    FROM admin_activity_logs
+                    ORDER BY id DESC
+                    LIMIT $1 OFFSET $2
+                    """,
+                    limit, offset,
+                )
+            return [dict(r) for r in rows]
 
     async def set_answer(
         self, *, appeal_id: int, answer_text: str, answered_by: int

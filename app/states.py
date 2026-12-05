@@ -27,3 +27,7 @@ class AdminBroadcastStates(StatesGroup):
 
 class AdminBackupStates(StatesGroup):
     waiting_restore_file = State()
+
+
+class AdminActivityStates(StatesGroup):
+    waiting_admin_id = State()

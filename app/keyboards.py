@@ -75,7 +75,7 @@ def admin_menu() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="📊 Statistika"), KeyboardButton(text="🔍 Qidiruv")],
             [KeyboardButton(text="🗂 Murojaatlar (Yangi)"), KeyboardButton(text="✅ Murojaatlar (Javob berilgan)")],
             [KeyboardButton(text="📥 Umumiy holatni yuklab olish"), KeyboardButton(text="👥 Foydalanuvchilar")],
-            [KeyboardButton(text="📢 Xabar yuborish")],
+            [KeyboardButton(text="📢 Xabar yuborish"), KeyboardButton(text="🕵️ Admin faolligi")],
             [KeyboardButton(text="💾 Zahira nusxa (Backup)"), KeyboardButton(text="📥 Ma'lumotni tiklash (Restore)")],
             [KeyboardButton(text="⚙️ Bot holati"), KeyboardButton(text="📋 Loglarni yuklash")],
         ],
@@ -107,6 +107,25 @@ def admin_answered_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="✅ (Javob berilgan)", callback_data="answered_noop")]
+        ]
+    )
+
+
+def admin_activity_pager_kb(
+    admin_id: int | None, offset: int, limit: int
+) -> InlineKeyboardMarkup:
+    prev_offset = max(0, offset - limit)
+    next_offset = offset + limit
+    filter_id = admin_id if admin_id is not None else 0
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="⬅️ Oldingi", callback_data=f"act:{filter_id}:{prev_offset}"),
+                InlineKeyboardButton(text="➡️ Keyingi", callback_data=f"act:{filter_id}:{next_offset}"),
+            ],
+            [
+                InlineKeyboardButton(text="🔍 Telegram ID bo'yicha qidirish", callback_data="act_search"),
+            ],
         ]
     )
 

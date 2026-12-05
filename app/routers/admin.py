@@ -8,7 +8,7 @@ import platform
 import datetime
 from typing import List, Tuple, Any, Optional
 
-from aiogram import F, Router, types
+from aiogram import F, Router, html, types
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import FSInputFile
@@ -17,11 +17,11 @@ from app.time_sync import now_utc5, get_now_utc5_str
 from app.config import Settings
 from app.db import Database
 from app.keyboards import (
-    admin_answered_kb, admin_list_pager_kb, admin_menu, broadcast_confirm_kb,
-    staff_menu, recipient_kb, users_list_pager_kb
+    admin_activity_pager_kb, admin_answered_kb, admin_list_pager_kb, admin_menu,
+    broadcast_confirm_kb, staff_menu, recipient_kb, users_list_pager_kb
 )
 from app.states import (
-    AdminAnswerStates, AdminSearchStates,
+    AdminActivityStates, AdminAnswerStates, AdminSearchStates,
     AdminBroadcastStates, AdminBackupStates
 )
 from app.utils import is_admin, get_admin_role, is_super_admin
@@ -36,6 +36,65 @@ RECIPIENT_LABELS = {
     "dekan":      "👨‍💼 FILOLOGIYA DEKANI",
     "ayol_hodim": "👩 TALABALARNING IJTIMOIY FAOLLIGINI QO'LLAB-QUVVATLASH BO'YICHA MAS'UL",
 }
+
+
+ROLE_NAMES = {
+    "super":      "Super Admin",
+    "dekan":      "Filologiya dekani",
+    "ayol_hodim": "Ayol hodim (mas'ul)",
+}
+
+
+async def _record_admin_activity(
+    db: Database,
+    bot: types.Bot,
+    settings: Settings,
+    user: types.User,
+    *,
+    action: str,
+    target_id: Optional[int] = None,
+    details: Optional[str] = None,
+    notify_super_admins: bool = False,
+) -> None:
+    role = get_admin_role(settings, user.id) or "unknown"
+    try:
+        await db.log_admin_activity(
+            admin_id=user.id,
+            admin_name=user.full_name,
+            username=user.username,
+            admin_role=role,
+            action=action,
+            target_id=target_id,
+            details=details,
+        )
+    except Exception as e:
+        logger.error(f"Admin activity log error: {e}")
+
+    logger.info(
+        f"ADMIN_ACTIVITY | id={user.id} | role={role} | action={action} | "
+        f"target={target_id} | details={details}"
+    )
+
+    if notify_super_admins:
+        role_label = ROLE_NAMES.get(role, role)
+        uname = f" (@{html.quote(user.username)})" if user.username else ""
+        details_line = f"\n📝 <b>Tafsilot:</b> {html.quote(details[:400])}" if details else ""
+        target_line = f"\n🎯 <b>Murojaat:</b> #{target_id}" if target_id else ""
+        notif = (
+            f"🕵️ <b>Admin faolligi: {html.quote(action)}</b>\n\n"
+            f"👤 <b>Admin:</b> {html.quote(user.full_name)}{uname}\n"
+            f"🆔 <b>Telegram ID:</b> <code>{user.id}</code>\n"
+            f"🏷 <b>Rol:</b> {html.quote(role_label)}"
+            f"{target_line}"
+            f"{details_line}"
+        )
+        for super_id in settings.super_admin_ids:
+            if super_id == user.id:
+                continue
+            try:
+                await bot.send_message(super_id, notif, parse_mode="HTML")
+            except Exception:
+                pass
 
 
 # ─── /admin buyruği ──────────────────────────────────────────────────────────
@@ -262,11 +321,17 @@ async def _send_excel(
 
 @router.message(F.text == "📥 Umumiy holatni yuklab olish")
 async def admin_export_all(
-    message: types.Message, settings: Settings, db: Database
+    message: types.Message, settings: Settings, db: Database, bot: types.Bot
 ) -> None:
     role = get_admin_role(settings, message.from_user.id)
     if role is None:
         return
+    await _record_admin_activity(
+        db, bot, settings, message.from_user,
+        action="Excel yukladi",
+        details=f"rol={role}",
+        notify_super_admins=(role != "super"),
+    )
     await _send_excel(message, db, role, status="all")
 
 
@@ -288,7 +353,7 @@ async def admin_start_search(
 @router.message(AdminSearchStates.waiting_query)
 async def admin_process_search(
     message: types.Message, state: FSMContext,
-    settings: Settings, db: Database
+    settings: Settings, db: Database, bot: types.Bot
 ) -> None:
     role = get_admin_role(settings, message.from_user.id)
     if role is None:
@@ -299,6 +364,12 @@ async def admin_process_search(
     if not query:
         await message.answer("Iltimos, qidiruv matnini yuboring.")
         return
+
+    await _record_admin_activity(
+        db, bot, settings, message.from_user,
+        action="Qidiruv",
+        details=query[:200],
+    )
 
     rows = await db.search_murojaatlar(query=query, limit=10)
 
@@ -433,6 +504,13 @@ async def answer_finish(
             reply_markup=recipient_kb()
         )
         await message.answer("Javob foydalanuvchiga yuborildi ✅")
+        await _record_admin_activity(
+            db, bot, settings, message.from_user,
+            action="Javob berildi",
+            target_id=appeal_id,
+            details=f"Talaba ID: {owner_id} | Javob: {answer_text[:250]}",
+            notify_super_admins=True,
+        )
     except Exception:
         await message.answer("Xatolik: foydalanuvchi botni bloklagan bo'lishi mumkin.")
 
@@ -686,3 +764,134 @@ async def admin_restore_process(
     finally:
         await state.clear()
         await wait_msg.delete()
+
+
+# ─── Admin faolligi (Super Admin audit) ──────────────────────────────────────
+
+def _format_activity_lines(rows: List[dict], admin_id: Optional[int] = None) -> str:
+    header = (
+        f"🕵️ <b>Admin faolligi (ID: <code>{admin_id}</code>):</b>"
+        if admin_id is not None
+        else "🕵️ <b>Oxirgi admin faolliklari:</b>"
+    )
+    parts = [header]
+    for r in rows:
+        role_label = ROLE_NAMES.get(r.get("admin_role") or "", r.get("admin_role") or "")
+        uname = f" (@{html.quote(r['username'])})" if r.get("username") else ""
+        target = f" | Murojaat #{r['target_id']}" if r.get("target_id") else ""
+        details = f"\n└ {html.quote(r['details'][:150])}" if r.get("details") else ""
+        parts.append(
+            f"• <b>{html.quote(r['action'])}</b>{target} — <i>{r['created_at']}</i>\n"
+            f"  👤 {html.quote(r.get('admin_name') or 'Nomalum')}{uname}\n"
+            f"  🆔 <code>{r['admin_id']}</code> | {html.quote(role_label)}"
+            f"{details}"
+        )
+    return "\n\n".join(parts)
+
+
+@router.message(F.text == "🕵️ Admin faolligi")
+async def admin_activity_list(
+    message: types.Message, settings: Settings, db: Database
+) -> None:
+    if not is_super_admin(settings, message.from_user.id):
+        return
+
+    limit = 8
+    rows = await db.list_admin_activities(limit=limit, offset=0)
+    if not rows:
+        await message.answer(
+            "🕵️ Hozircha admin faolligi yozuvlari yo'q.\n"
+            "Adminlar murojaatlarga javob berganda yoki amal bajarganda bu yerda ko'rinadi.",
+            reply_markup=admin_activity_pager_kb(None, 0, limit),
+        )
+        return
+
+    await message.answer(
+        _format_activity_lines(rows),
+        parse_mode="HTML",
+        reply_markup=admin_activity_pager_kb(None, 0, limit),
+    )
+
+
+@router.callback_query(F.data.startswith("act:"))
+async def admin_activity_pager(
+    call: types.CallbackQuery, settings: Settings, db: Database
+) -> None:
+    if not is_super_admin(settings, call.from_user.id):
+        await call.answer("Ruxsat yo'q", show_alert=True)
+        return
+
+    try:
+        _, filter_raw, offset_raw = call.data.split(":", 2)
+        filter_id = int(filter_raw)
+        admin_id = filter_id if filter_id != 0 else None
+        offset = max(0, int(offset_raw))
+    except Exception:
+        await call.answer("Xato", show_alert=True)
+        return
+
+    limit = 8
+    rows = await db.list_admin_activities(admin_id=admin_id, limit=limit, offset=offset)
+    if not rows:
+        await call.answer("Boshqa yozuvlar topilmadi", show_alert=True)
+        return
+
+    if call.message:
+        await call.message.edit_text(
+            _format_activity_lines(rows, admin_id=admin_id),
+            parse_mode="HTML",
+            reply_markup=admin_activity_pager_kb(admin_id, offset, limit),
+        )
+    await call.answer()
+
+
+@router.callback_query(F.data == "act_search")
+async def admin_activity_search_start(
+    call: types.CallbackQuery, state: FSMContext, settings: Settings
+) -> None:
+    if not is_super_admin(settings, call.from_user.id):
+        await call.answer("Ruxsat yo'q", show_alert=True)
+        return
+
+    await state.set_state(AdminActivityStates.waiting_admin_id)
+    if call.message:
+        await call.message.answer(
+            "🔍 Tekshirmoqchi bo'lgan admin (Dekan yoki Ayol hodim) ning "
+            "<b>Telegram ID</b> raqamini kiriting:\n"
+            "(masalan: <code>6369780293</code>)",
+            parse_mode="HTML",
+        )
+    await call.answer()
+
+
+@router.message(AdminActivityStates.waiting_admin_id)
+async def admin_activity_search_process(
+    message: types.Message, state: FSMContext, settings: Settings, db: Database
+) -> None:
+    if not is_super_admin(settings, message.from_user.id):
+        await state.clear()
+        return
+
+    raw = (message.text or "").strip()
+    if not raw.isdigit():
+        await message.answer("⚠️ Iltimos, faqat raqamlardan iborat Telegram ID kiriting:")
+        return
+
+    target_admin_id = int(raw)
+    await state.clear()
+
+    limit = 8
+    rows = await db.list_admin_activities(admin_id=target_admin_id, limit=limit, offset=0)
+    if not rows:
+        await message.answer(
+            f"🕵️ Telegram ID <code>{target_admin_id}</code> bo'yicha faollik topilmadi.",
+            parse_mode="HTML",
+            reply_markup=admin_menu(),
+        )
+        return
+
+    await message.answer(
+        _format_activity_lines(rows, admin_id=target_admin_id),
+        parse_mode="HTML",
+        reply_markup=admin_activity_pager_kb(target_admin_id, 0, limit),
+    )
