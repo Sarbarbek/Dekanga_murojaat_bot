@@ -66,6 +66,15 @@ class Database:
                     "ALTER TABLE murojaatlar ADD COLUMN recipient_key VARCHAR(50) DEFAULT 'dekan'"
                 )
 
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS appeal_admin_messages (
+                    appeal_id  INTEGER NOT NULL REFERENCES murojaatlar(id) ON DELETE CASCADE,
+                    chat_id    BIGINT NOT NULL,
+                    message_id BIGINT NOT NULL,
+                    PRIMARY KEY (appeal_id, chat_id, message_id)
+                );
+            """)
+
     async def close(self) -> None:
         if self.pool:
             await self.pool.close()
@@ -116,10 +125,33 @@ class Database:
         pool = self._get_pool()
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT user_id, recipient_key FROM murojaatlar WHERE id = $1",
+                "SELECT user_id, recipient_key, status FROM murojaatlar WHERE id = $1",
                 appeal_id
             )
             return dict(row) if row else None
+
+    async def save_admin_message(
+        self, appeal_id: int, chat_id: int, message_id: int
+    ) -> None:
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO appeal_admin_messages (appeal_id, chat_id, message_id)
+                VALUES ($1, $2, $3)
+                ON CONFLICT DO NOTHING
+                """,
+                appeal_id, chat_id, message_id,
+            )
+
+    async def get_admin_messages(self, appeal_id: int) -> List[Tuple[int, int]]:
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT chat_id, message_id FROM appeal_admin_messages WHERE appeal_id = $1",
+                appeal_id,
+            )
+            return [(r["chat_id"], r["message_id"]) for r in rows]
 
     async def set_answer(
         self, *, appeal_id: int, answer_text: str, answered_by: int

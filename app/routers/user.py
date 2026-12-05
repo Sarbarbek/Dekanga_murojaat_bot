@@ -448,14 +448,19 @@ async def _finish_appeal(
                 }
                 sender = send_map.get(file_type)
                 if sender:
-                    await sender(admin_id, file_id, caption=admin_text,
-                                 parse_mode="HTML", reply_markup=kb)
+                    sent_msg = await sender(
+                        admin_id, file_id, caption=admin_text,
+                        parse_mode="HTML", reply_markup=kb
+                    )
                 else:
-                    await bot.send_message(admin_id, admin_text,
-                                           parse_mode="HTML", reply_markup=kb)
+                    sent_msg = await bot.send_message(
+                        admin_id, admin_text, parse_mode="HTML", reply_markup=kb
+                    )
             else:
-                await bot.send_message(admin_id, admin_text,
-                                       parse_mode="HTML", reply_markup=kb)
+                sent_msg = await bot.send_message(
+                    admin_id, admin_text, parse_mode="HTML", reply_markup=kb
+                )
+            await db.save_admin_message(appeal_id, admin_id, sent_msg.message_id)
         except Exception:
             pass
 

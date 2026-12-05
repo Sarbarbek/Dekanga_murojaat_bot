@@ -17,7 +17,7 @@ from app.time_sync import now_utc5, get_now_utc5_str
 from app.config import Settings
 from app.db import Database
 from app.keyboards import (
-    admin_list_pager_kb, admin_menu, broadcast_confirm_kb,
+    admin_answered_kb, admin_list_pager_kb, admin_menu, broadcast_confirm_kb,
     staff_menu, recipient_kb, users_list_pager_kb
 )
 from app.states import (
@@ -325,9 +325,14 @@ async def admin_process_search(
 
 # ─── Javob berish ────────────────────────────────────────────────────────────
 
+@router.callback_query(F.data == "answered_noop")
+async def answered_noop_cb(call: types.CallbackQuery) -> None:
+    await call.answer("Ushbu murojaatga allaqachon javob berilgan ✅", show_alert=True)
+
+
 @router.callback_query(F.data.startswith("answer:"))
 async def answer_start(
-    call: types.CallbackQuery, state: FSMContext, settings: Settings
+    call: types.CallbackQuery, state: FSMContext, settings: Settings, db: Database
 ) -> None:
     role = get_admin_role(settings, call.from_user.id)
     if role is None:
@@ -341,8 +346,21 @@ async def answer_start(
         await call.answer("Xato", show_alert=True)
         return
 
+    info = await db.get_murojaat_info(appeal_id)
+    if info and info.get("status") != "new":
+        try:
+            await call.message.edit_reply_markup(reply_markup=admin_answered_kb())
+        except Exception:
+            pass
+        await call.answer("⚠️ Ushbu murojaatga allaqachon javob berilgan.", show_alert=True)
+        return
+
     await state.clear()
-    await state.update_data(appeal_id=appeal_id)
+    await state.update_data(
+        appeal_id=appeal_id,
+        source_chat_id=call.message.chat.id if call.message else None,
+        source_message_id=call.message.message_id if call.message else None,
+    )
     await state.set_state(AdminAnswerStates.waiting_answer)
     await call.message.answer(f"#{appeal_id} murojaat uchun javobingizni yozing:")
     await call.answer()
@@ -380,6 +398,23 @@ async def answer_finish(
         await message.answer("⚠️ Ushbu murojaatga allaqachon javob berilgan.")
         await state.clear()
         return
+
+    # Barcha adminlardagi murojaat xabari tagidagi tugmani '(Javob berilgan)' ga o'zgartirish
+    admin_msgs = set(await db.get_admin_messages(appeal_id))
+    src_chat = data.get("source_chat_id")
+    src_msg = data.get("source_message_id")
+    if src_chat and src_msg:
+        admin_msgs.add((int(src_chat), int(src_msg)))
+
+    for chat_id, msg_id in admin_msgs:
+        try:
+            await bot.edit_message_reply_markup(
+                chat_id=chat_id,
+                message_id=msg_id,
+                reply_markup=admin_answered_kb(),
+            )
+        except Exception:
+            pass
 
     # Murojaat kiminiga qarab sarlavha
     info = await db.get_murojaat_info(appeal_id)

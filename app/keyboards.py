@@ -103,6 +103,14 @@ def admin_answer_kb(appeal_id: int) -> InlineKeyboardMarkup:
     )
 
 
+def admin_answered_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✅ (Javob berilgan)", callback_data="answered_noop")]
+        ]
+    )
+
+
 def admin_list_pager_kb(status: str, offset: int, limit: int) -> InlineKeyboardMarkup:
     prev_offset = max(0, offset - limit)
     next_offset = offset + limit
