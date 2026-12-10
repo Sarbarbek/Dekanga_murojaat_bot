@@ -9,6 +9,7 @@ from app.db import Database
 from app.keyboards import (
     admin_answer_kb,
     appeal_mode_kb,
+    chek_comment_kb,
     recipient_kb,
     other_services_kb,
     back_kb,
@@ -17,7 +18,7 @@ from app.keyboards import (
     admin_menu,
     staff_menu,
 )
-from app.states import MurojaatStates
+from app.states import ChekStates, MurojaatStates
 from app.media_security import MediaSecurityChecker
 from app.utils import is_admin, is_super_admin
 import logging
@@ -46,6 +47,217 @@ async def show_other_services(message: types.Message) -> None:
         parse_mode="HTML",
         reply_markup=other_services_kb(),
     )
+
+
+# ─── To'lov cheklarini taqdim qilish ─────────────────────────────────────────
+
+@router.message(F.text == "💳 To'lov cheklarini taqdim qilish", StateFilter("*"))
+async def chek_start(message: types.Message, state: FSMContext) -> None:
+    await state.clear()
+    await message.answer(
+        "💳 <b>To'lov cheklarini taqdim qilish</b>\n\n"
+        "Guruhingizni kiriting:\n"
+        "(masalan: ISE_N-23UA)",
+        parse_mode="HTML",
+        reply_markup=back_kb(),
+    )
+    await state.set_state(ChekStates.group_name)
+
+
+@router.message(ChekStates.group_name)
+async def chek_group_name(message: types.Message, state: FSMContext) -> None:
+    if message.text in ("⬅️ Ortga", "🔄 Qayta boshlash"):
+        await state.clear()
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+
+    group_input = (message.text or "").strip().upper()
+    if not group_input or len(group_input) > 15:
+        await message.answer(
+            "⚠️ Guruh nomini to'g'ri kiriting (masalan: ISE_N-23UA):"
+        )
+        return
+
+    await state.update_data(group_name=group_input)
+    await message.answer(
+        "Ism, familiyangizni to'liq kiriting (masalan: Akbaraliyev Sarbarbek):",
+        reply_markup=back_kb(),
+    )
+    await state.set_state(ChekStates.full_name)
+
+
+@router.message(ChekStates.full_name)
+async def chek_full_name(message: types.Message, state: FSMContext) -> None:
+    if message.text == "⬅️ Ortga":
+        await message.answer(
+            "Guruhingizni kiriting:\n(masalan: ISE_N-23UA)",
+            reply_markup=back_kb(),
+        )
+        await state.set_state(ChekStates.group_name)
+        return
+    if message.text == "🔄 Qayta boshlash":
+        await state.clear()
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+
+    full_name = (message.text or "").strip()
+    if len(full_name) < 3:
+        await message.answer("⚠️ Iltimos, ism va familiyangizni to'liq kiriting:")
+        return
+
+    await state.update_data(full_name=full_name)
+    await message.answer(
+        "💳 To'lov cheki rasmini (yoki faylini) yuboring:",
+        reply_markup=back_kb(),
+    )
+    await state.set_state(ChekStates.receipt)
+
+
+@router.message(ChekStates.receipt)
+async def chek_receipt(message: types.Message, state: FSMContext) -> None:
+    if message.text == "⬅️ Ortga":
+        await message.answer(
+            "Ism, familiyangizni to'liq kiriting (masalan: Akbaraliyev Sarbarbek):",
+            reply_markup=back_kb(),
+        )
+        await state.set_state(ChekStates.full_name)
+        return
+    if message.text == "🔄 Qayta boshlash":
+        await state.clear()
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+
+    checker = MediaSecurityChecker()
+    file_id = None
+    file_type = None
+
+    if message.photo:
+        photo = message.photo[-1]
+        result = checker.check_photo(
+            file_id=photo.file_id,
+            file_size=photo.file_size,
+            mime_type="image/jpeg",
+        )
+        if not result.allowed:
+            await message.answer(f"⚠️ {result.reason}\n\nIltimos, boshqa rasm yuboring.")
+            return
+        file_id = photo.file_id
+        file_type = "photo"
+    elif message.document:
+        doc = message.document
+        result = checker.check_document(
+            file_name=doc.file_name,
+            mime_type=doc.mime_type,
+            file_size=doc.file_size,
+        )
+        if not result.allowed:
+            await message.answer(f"⚠️ {result.reason}\n\nIltimos, boshqa fayl yuboring.")
+            return
+        file_id = doc.file_id
+        file_type = "document"
+    else:
+        await message.answer("⚠️ Iltimos, to'lov cheki rasmini (yoki faylini) yuboring!")
+        return
+
+    caption = (message.caption or "").strip()
+    await state.update_data(file_id=file_id, file_type=file_type, caption=caption)
+    await message.answer(
+        "✍️ Qo'shimcha izoh yozishingiz mumkin (ixtiyoriy)\n"
+        "yoki <b>«✅ Shart emas, yuborish»</b> tugmasini bosing:",
+        parse_mode="HTML",
+        reply_markup=chek_comment_kb(),
+    )
+    await state.set_state(ChekStates.comment)
+
+
+@router.message(ChekStates.comment)
+async def chek_comment(
+    message: types.Message, state: FSMContext,
+    db: Database, bot: types.Bot, settings: Settings
+) -> None:
+    if message.text == "⬅️ Ortga":
+        await message.answer(
+            "💳 To'lov cheki rasmini (yoki faylini) yuboring:",
+            reply_markup=back_kb(),
+        )
+        await state.set_state(ChekStates.receipt)
+        return
+    if message.text == "🔄 Qayta boshlash":
+        await state.clear()
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+
+    data = await state.get_data()
+    if message.text == "✅ Shart emas, yuborish":
+        comment = data.get("caption", "")
+    elif message.text:
+        caption = data.get("caption", "")
+        comment = f"{caption}\n{message.text.strip()}".strip() if caption else message.text.strip()
+    else:
+        await message.answer("Iltimos, izoh matnini yozing yoki «✅ Shart emas, yuborish» tugmasini bosing.")
+        return
+
+    full_name  = data.get("full_name", "Noma'lum")
+    group_name = data.get("group_name", "Noma'lum")
+    file_id    = data.get("file_id")
+    file_type  = data.get("file_type", "photo")
+
+    appeal_id = await db.create_murojaat(
+        user_id=message.from_user.id,
+        full_name=full_name,
+        passport="",
+        phone="",
+        group_name=group_name,
+        recipient_key="tolov_cheki",
+        body_text=comment if comment else None,
+        file_id=file_id,
+        file_type=file_type,
+    )
+    logger.info(
+        f"Yangi to'lov cheki #{appeal_id} — {full_name} ({group_name}, {message.from_user.id})"
+    )
+
+    comment_line = f"\n📝 <b>IZOH:</b> {html.quote(comment)}" if comment else ""
+    admin_text = (
+        f"💳 <b>YANGI TO'LOV CHEKI</b>\n\n"
+        f"👤 <b>F. I. SH:</b> {html.quote(full_name)}\n"
+        f"👥 <b>GURUH:</b> {html.quote(group_name)}"
+        f"{comment_line}"
+    )
+
+    targets = list(set(settings.dekan_ids + settings.super_admin_ids))
+    for admin_id in targets:
+        try:
+            kb = admin_answer_kb(appeal_id)
+            if file_type == "photo" and file_id:
+                sent_msg = await bot.send_photo(
+                    admin_id, file_id, caption=admin_text,
+                    parse_mode="HTML", reply_markup=kb
+                )
+            elif file_type == "document" and file_id:
+                sent_msg = await bot.send_document(
+                    admin_id, file_id, caption=admin_text,
+                    parse_mode="HTML", reply_markup=kb
+                )
+            else:
+                sent_msg = await bot.send_message(
+                    admin_id, admin_text, parse_mode="HTML", reply_markup=kb
+                )
+            await db.save_admin_message(appeal_id, admin_id, sent_msg.message_id)
+        except Exception:
+            pass
+
+    await message.answer(
+        "✅ To'lov chekingiz qabul qilindi!\n"
+        "Tekshirilgandan so'ng ushbu bot orqali xabar beriladi.",
+        reply_markup=recipient_kb(),
+    )
+    await state.clear()
+    await state.set_state(MurojaatStates.recipient)
 
 
 # ─── 1. Kimga murojaat? ──────────────────────────────────────────────────────

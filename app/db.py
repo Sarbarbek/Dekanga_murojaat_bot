@@ -259,8 +259,10 @@ class Database:
                 "LEFT JOIN users u ON m.user_id=u.user_id "
                 "WHERE m.status=$1"
             )
-            # Rol filtri: dekan — faqat dekan murojaatlar, ayol_hodim — faqat ayol_hodimga
-            if role in ("dekan", "ayol_hodim"):
+            # Rol filtri: dekan — dekan va to'lov cheklari, ayol_hodim — faqat ayol_hodimga
+            if role == "dekan":
+                query += " AND m.recipient_key IN ('dekan', 'tolov_cheki')"
+            elif role == "ayol_hodim":
                 args.append(role)
                 query += f" AND m.recipient_key=${len(args)}"
 
@@ -288,7 +290,9 @@ class Database:
             if status != "all":
                 args.append(status)
                 conditions.append(f"m.status=${len(args)}")
-            if role in ("dekan", "ayol_hodim"):
+            if role == "dekan":
+                conditions.append("m.recipient_key IN ('dekan', 'tolov_cheki')")
+            elif role == "ayol_hodim":
                 args.append(role)
                 conditions.append(f"m.recipient_key=${len(args)}")
 

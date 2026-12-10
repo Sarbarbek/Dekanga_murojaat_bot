@@ -13,6 +13,13 @@ class MurojaatStates(StatesGroup):
     media_comment = State()  # Media uchun izoh yozish holati
 
 
+class ChekStates(StatesGroup):
+    group_name = State()   # Guruh kiritish
+    full_name  = State()   # F.I.SH to'liq
+    receipt    = State()   # To'lov cheki rasmi/fayli
+    comment    = State()   # Qo'shimcha izoh (ixtiyoriy)
+
+
 class AdminAnswerStates(StatesGroup):
     waiting_answer = State()
 

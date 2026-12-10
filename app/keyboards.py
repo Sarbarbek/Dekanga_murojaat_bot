@@ -14,6 +14,7 @@ def recipient_kb() -> ReplyKeyboardMarkup:
         keyboard=[
             [KeyboardButton(text="👨‍💼 Filologiya dekani")],
             [KeyboardButton(text="👩 Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)")],
+            [KeyboardButton(text="💳 To'lov cheklarini taqdim qilish")],
             [KeyboardButton(text="📌 Boshqa xizmatlar")],
             [KeyboardButton(text="🔄 Qayta boshlash")],
         ],
@@ -60,6 +61,17 @@ def contact_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="📱 Kontaktni yuborish", request_contact=True)],
+            [KeyboardButton(text="⬅️ Ortga"), KeyboardButton(text="🔄 Qayta boshlash")],
+        ],
+        resize_keyboard=True,
+    )
+
+
+def chek_comment_kb() -> ReplyKeyboardMarkup:
+    """To'lov cheki uchun ixtiyoriy izoh klaviaturasi."""
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="✅ Shart emas, yuborish")],
             [KeyboardButton(text="⬅️ Ortga"), KeyboardButton(text="🔄 Qayta boshlash")],
         ],
         resize_keyboard=True,

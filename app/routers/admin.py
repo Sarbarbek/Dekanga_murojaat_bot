@@ -33,8 +33,9 @@ logger = logging.getLogger(__name__)
 router = Router(name=__name__)
 
 RECIPIENT_LABELS = {
-    "dekan":      "👨‍💼 FILOLOGIYA DEKANI",
-    "ayol_hodim": "👩 TALABALARNING IJTIMOIY FAOLLIGINI QO'LLAB-QUVVATLASH BO'YICHA MAS'UL",
+    "dekan":       "👨‍💼 FILOLOGIYA DEKANI",
+    "ayol_hodim":  "👩 TALABALARNING IJTIMOIY FAOLLIGINI QO'LLAB-QUVVATLASH BO'YICHA MAS'UL",
+    "tolov_cheki": "💳 TO'LOV CHEKI",
 }
 
 
@@ -296,8 +297,9 @@ async def _send_excel(
         cell.font = bold_font
 
     rec_map = {
-        "dekan":      "Filologiya dekani",
-        "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)",
+        "dekan":       "Filologiya dekani",
+        "ayol_hodim":  "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul (ayol-qizlar uchun)",
+        "tolov_cheki": "To'lov cheki",
     }
     status_map = {
         "answered": "Javob berilgan",
@@ -511,6 +513,8 @@ async def answer_finish(
     rec_key = (info or {}).get("recipient_key", "dekan")
     if rec_key == "ayol_hodim":
         title = "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’uldan javob"
+    elif rec_key == "tolov_cheki":
+        title = "To'lov cheki bo'yicha javob"
     else:
         title = "Filologiya dekani tomonidan javob"
 
