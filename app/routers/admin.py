@@ -5,6 +5,8 @@ import openpyxl
 import asyncio
 import os
 import platform
+import re
+import zipfile
 from typing import List, Optional
 
 from aiogram import F, Router, html, types
@@ -120,7 +122,7 @@ async def admin_cmd(
         await message.answer(
             f"Xush kelibsiz, {label}! 👋\n"
             "Siz o'zingizga yo'naltirilgan murojaatlarni qabul qilib, javob yozishingiz mumkin.",
-            reply_markup=staff_menu()
+            reply_markup=staff_menu(role)
         )
 
 
@@ -160,7 +162,7 @@ async def _send_murojaatlar_page(
         status=status, role=role, limit=limit, offset=offset
     )
 
-    menu = admin_menu() if role == "super" else staff_menu()
+    menu = admin_menu() if role == "super" else staff_menu(role)
 
     if not rows:
         await message.answer("Murojaatlar topilmadi.", reply_markup=menu)
@@ -354,6 +356,128 @@ async def admin_export_all(
         notify_super_admins=(role != "super"),
     )
     await _send_excel(message, db, role, status="all")
+
+
+def _safe_filename(text: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_\-]+", "_", (text or "").strip())
+    return cleaned.strip("_") or "fayl"
+
+
+@router.message(F.text == "💳 To'lov cheklari hisoboti")
+async def admin_tolov_cheklari_report(
+    message: types.Message, settings: Settings, db: Database, bot: types.Bot
+) -> None:
+    role = get_admin_role(settings, message.from_user.id)
+    if role != "dekan":
+        return
+
+    rows = await db.export_tolov_cheklari()
+    if not rows:
+        await message.answer("Hozircha to'lov cheklari mavjud emas.")
+        return
+
+    wait_msg = await message.answer("💳 To'lov cheklari hisoboti va medialar tayyorlanmoqda, kuting...")
+    try:
+        from openpyxl.styles import Font
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Tolov_cheklari"
+
+        headers = [
+            "№", "ID", "User ID", "Username", "F.I.SH", "Guruh",
+            "Yuborilgan vaqt", "Javob vaqti", "Status", "Izoh", "Javob", "Media turi"
+        ]
+        ws.append(headers)
+        bold_font = Font(bold=True)
+        for cell in ws[1]:
+            cell.font = bold_font
+
+        status_map = {
+            "answered": "Javob berilgan",
+            "new":      "Ko'rilmagan",
+        }
+        for idx, r in enumerate(rows, start=1):
+            # r: (id, user_id, username, full_name, group_name, created_at, answered_at, status, body_text, answer_text, file_id, file_type)
+            ws.append([
+                idx,
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+                str(r[4] or "").upper(),
+                r[5],
+                r[6],
+                status_map.get(r[7], r[7]),
+                r[8],
+                r[9],
+                r[11],
+            ])
+
+        for col_cells in ws.columns:
+            length = max(len(str(cell.value or "")) for cell in col_cells)
+            ws.column_dimensions[col_cells[0].column_letter].width = min(length + 2, 50)
+
+        excel_bio = io.BytesIO()
+        wb.save(excel_bio)
+        excel_bio.seek(0)
+
+        await message.answer_document(
+            types.BufferedInputFile(excel_bio.getvalue(), filename="tolov_cheklari_hisoboti.xlsx"),
+            caption=f"📊 To'lov cheklari Excel hisoboti (Jami: {len(rows)} ta)"
+        )
+
+        # Barcha medialarni ZIP arxivga yig'ish (45 MB dan oshsa qismlarga bo'linadi)
+        max_zip_bytes = 45 * 1024 * 1024
+        part_num = 1
+        zip_bio = io.BytesIO()
+        zf = zipfile.ZipFile(zip_bio, "w", compression=zipfile.ZIP_DEFLATED)
+        files_in_zip = 0
+        total_media = 0
+
+        for idx, r in enumerate(rows, start=1):
+            appeal_id, _, _, full_name, group_name, _, _, _, _, _, file_id, file_type = r
+            if not file_id:
+                continue
+            try:
+                tg_file = await bot.get_file(file_id)
+                if not tg_file.file_path:
+                    continue
+                downloaded = await bot.download_file(tg_file.file_path)
+                file_bytes = downloaded.read()
+                ext = os.path.splitext(tg_file.file_path)[1] or (".jpg" if file_type == "photo" else ".bin")
+                arc_name = f"{idx}_{appeal_id}_{_safe_filename(group_name)}_{_safe_filename(full_name)}{ext}"
+
+                if files_in_zip > 0 and (zip_bio.tell() + len(file_bytes)) > max_zip_bytes:
+                    zf.close()
+                    zip_bio.seek(0)
+                    await message.answer_document(
+                        types.BufferedInputFile(zip_bio.getvalue(), filename=f"tolov_cheklari_media_{part_num}.zip"),
+                        caption=f"📦 To'lov cheklari medialari ({part_num}-qism, {files_in_zip} ta fayl)"
+                    )
+                    part_num += 1
+                    zip_bio = io.BytesIO()
+                    zf = zipfile.ZipFile(zip_bio, "w", compression=zipfile.ZIP_DEFLATED)
+                    files_in_zip = 0
+
+                zf.writestr(arc_name, file_bytes)
+                files_in_zip += 1
+                total_media += 1
+            except Exception as e:
+                logger.warning(f"Chek mediasini yuklashda xato (#{appeal_id}): {e}")
+
+        zf.close()
+        if files_in_zip > 0:
+            zip_bio.seek(0)
+            suffix = f"_{part_num}" if part_num > 1 else ""
+            await message.answer_document(
+                types.BufferedInputFile(zip_bio.getvalue(), filename=f"tolov_cheklari_media{suffix}.zip"),
+                caption=f"📦 Barcha to'lov cheklari medialari (Jami: {total_media} ta fayl)"
+            )
+    finally:
+        try:
+            await wait_msg.delete()
+        except Exception:
+            pass
 
 
 # ─── Qidiruv ─────────────────────────────────────────────────────────────────

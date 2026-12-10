@@ -20,7 +20,7 @@ from app.keyboards import (
 )
 from app.states import ChekStates, MurojaatStates
 from app.media_security import MediaSecurityChecker
-from app.utils import is_admin, is_super_admin
+from app.utils import get_admin_role, is_admin, is_super_admin
 import logging
 import re
 
@@ -229,7 +229,7 @@ async def chek_comment(
         f"{comment_line}"
     )
 
-    targets = list(set(settings.dekan_ids + settings.super_admin_ids))
+    targets = list(set(settings.dekan_ids))
     for admin_id in targets:
         try:
             kb = admin_answer_kb(appeal_id)
@@ -766,7 +766,8 @@ async def catch_all_handler(
     message: types.Message, state: FSMContext, settings: Settings
 ) -> None:
     if is_admin(settings, message.from_user.id):
-        menu = admin_menu() if is_super_admin(settings, message.from_user.id) else staff_menu()
+        role = get_admin_role(settings, message.from_user.id)
+        menu = admin_menu() if is_super_admin(settings, message.from_user.id) else staff_menu(role)
         await message.answer("Noma'lum buyruq. Menyudan foydalaning:", reply_markup=menu)
     else:
         await state.clear()

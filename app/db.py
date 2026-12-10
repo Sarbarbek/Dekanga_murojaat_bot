@@ -259,12 +259,14 @@ class Database:
                 "LEFT JOIN users u ON m.user_id=u.user_id "
                 "WHERE m.status=$1"
             )
-            # Rol filtri: dekan — dekan va to'lov cheklari, ayol_hodim — faqat ayol_hodimga
+            # Rol filtri: dekan — dekan va to'lov cheklari, ayol_hodim — faqat ayol_hodimga, super — to'lov chekisiz
             if role == "dekan":
                 query += " AND m.recipient_key IN ('dekan', 'tolov_cheki')"
             elif role == "ayol_hodim":
                 args.append(role)
                 query += f" AND m.recipient_key=${len(args)}"
+            elif role == "super":
+                query += " AND m.recipient_key != 'tolov_cheki'"
 
             query += f" ORDER BY m.id DESC LIMIT ${len(args)+1} OFFSET ${len(args)+2}"
             args.extend([limit, offset])
@@ -295,6 +297,8 @@ class Database:
             elif role == "ayol_hodim":
                 args.append(role)
                 conditions.append(f"m.recipient_key=${len(args)}")
+            elif role == "super":
+                conditions.append("m.recipient_key != 'tolov_cheki'")
 
             where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
             args.append(limit)
@@ -319,6 +323,37 @@ class Database:
                     r['answered_at'].strftime("%Y-%m-%d %H:%M:%S") if r['answered_at'] else "",
                     r['status'],
                     r['body_text'], r['answer_text']
+                )
+                for r in rows
+            ]
+
+    async def export_tolov_cheklari(self, limit: int = 5000) -> List[Tuple]:
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT m.id, m.user_id, u.username, m.full_name,
+                       m.group_name, m.created_at, m.answered_at,
+                       m.status, COALESCE(m.body_text,'') AS body_text,
+                       COALESCE(m.answer_text,'') AS answer_text,
+                       m.file_id, m.file_type
+                FROM murojaatlar m
+                LEFT JOIN users u ON m.user_id = u.user_id
+                WHERE m.recipient_key = 'tolov_cheki'
+                ORDER BY m.id ASC
+                LIMIT $1
+                """,
+                limit,
+            )
+            return [
+                (
+                    r['id'], r['user_id'], r['username'] or "", r['full_name'],
+                    r['group_name'],
+                    r['created_at'].strftime("%Y-%m-%d %H:%M:%S") if r['created_at'] else "",
+                    r['answered_at'].strftime("%Y-%m-%d %H:%M:%S") if r['answered_at'] else "",
+                    r['status'],
+                    r['body_text'], r['answer_text'],
+                    r['file_id'] or "", r['file_type'] or "photo",
                 )
                 for r in rows
             ]

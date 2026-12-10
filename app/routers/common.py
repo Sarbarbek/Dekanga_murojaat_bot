@@ -42,7 +42,7 @@ async def start_cmd(
                 "ayol_hodim": "Talabalarni ijtimoiy faolligini qo’llab-quvvatlash bo’yicha mas’ul",
             }
             label = role_labels.get(role or "", "Xodim")
-            menu  = staff_menu()
+            menu  = staff_menu(role)
             text  = (
                 f"Xush kelibsiz, {label}! 👋\n\n"
                 "Siz o'zingizga yo'naltirilgan murojaatlarni qabul qilib, "
@@ -91,7 +91,8 @@ async def cancel_cmd(
 ) -> None:
     await state.clear()
     if is_admin(settings, message.from_user.id):
-        menu = admin_menu() if is_super_admin(settings, message.from_user.id) else staff_menu()
+        role = get_admin_role(settings, message.from_user.id)
+        menu = admin_menu() if is_super_admin(settings, message.from_user.id) else staff_menu(role)
         await message.answer("Bekor qilindi.", reply_markup=menu)
     else:
         await message.answer("Bekor qilindi.", reply_markup=recipient_kb())

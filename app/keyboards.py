@@ -106,16 +106,16 @@ def admin_menu() -> ReplyKeyboardMarkup:
     )
 
 
-def staff_menu() -> ReplyKeyboardMarkup:
+def staff_menu(role: str | None = None) -> ReplyKeyboardMarkup:
     """Dekan va ayol hodim uchun menyu."""
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="🗂 Murojaatlar (Yangi)"), KeyboardButton(text="✅ Murojaatlar (Javob berilgan)")],
-            [KeyboardButton(text="📥 Umumiy holatni yuklab olish"), KeyboardButton(text="👥 Foydalanuvchilar")],
-            [KeyboardButton(text="🔄 Qayta boshlash")],
-        ],
-        resize_keyboard=True,
-    )
+    rows = [
+        [KeyboardButton(text="🗂 Murojaatlar (Yangi)"), KeyboardButton(text="✅ Murojaatlar (Javob berilgan)")],
+        [KeyboardButton(text="📥 Umumiy holatni yuklab olish"), KeyboardButton(text="👥 Foydalanuvchilar")],
+    ]
+    if role == "dekan":
+        rows.append([KeyboardButton(text="💳 To'lov cheklari hisoboti")])
+    rows.append([KeyboardButton(text="🔄 Qayta boshlash")])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
 def admin_answer_kb(appeal_id: int) -> InlineKeyboardMarkup:
