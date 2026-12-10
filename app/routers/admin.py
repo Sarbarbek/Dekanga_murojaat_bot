@@ -368,7 +368,7 @@ async def admin_tolov_cheklari_report(
     message: types.Message, settings: Settings, db: Database, bot: types.Bot
 ) -> None:
     role = get_admin_role(settings, message.from_user.id)
-    if role != "dekan":
+    if role not in ("dekan", "super"):
         return
 
     rows = await db.export_tolov_cheklari()
