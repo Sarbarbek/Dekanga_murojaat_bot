@@ -136,11 +136,7 @@ async def chek_receipt(message: types.Message, state: FSMContext) -> None:
 
     if message.photo:
         photo = message.photo[-1]
-        result = checker.check_photo(
-            file_id=photo.file_id,
-            file_size=photo.file_size,
-            mime_type="image/jpeg",
-        )
+        result = checker.check_photo(photo.file_size)
         if not result.allowed:
             await message.answer(f"⚠️ {result.reason}\n\nIltimos, boshqa rasm yuboring.")
             return
@@ -148,11 +144,7 @@ async def chek_receipt(message: types.Message, state: FSMContext) -> None:
         file_type = "photo"
     elif message.document:
         doc = message.document
-        result = checker.check_document(
-            file_name=doc.file_name,
-            mime_type=doc.mime_type,
-            file_size=doc.file_size,
-        )
+        result = checker.check_document(doc.file_name, doc.file_size, doc.mime_type)
         if not result.allowed:
             await message.answer(f"⚠️ {result.reason}\n\nIltimos, boshqa fayl yuboring.")
             return
