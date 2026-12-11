@@ -68,7 +68,7 @@ class Database:
 
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS appeal_admin_messages (
-                    appeal_id  INTEGER NOT NULL REFERENCES murojaatlar(id) ON DELETE CASCADE,
+                    appeal_id  INTEGER NOT NULL REFERENCES murojaatlar(id) ON UPDATE CASCADE ON DELETE CASCADE,
                     chat_id    BIGINT NOT NULL,
                     message_id BIGINT NOT NULL,
                     PRIMARY KEY (appeal_id, chat_id, message_id)
@@ -87,12 +87,31 @@ class Database:
                 );
 
                 CREATE TABLE IF NOT EXISTS tolov_chek_files (
-                    appeal_id  INTEGER PRIMARY KEY REFERENCES murojaatlar(id) ON DELETE CASCADE,
+                    appeal_id  INTEGER PRIMARY KEY REFERENCES murojaatlar(id) ON UPDATE CASCADE ON DELETE CASCADE,
                     file_name  VARCHAR(255),
                     file_data  BYTEA NOT NULL,
                     created_at TIMESTAMP NOT NULL
                 );
             """)
+
+            # Mavjud FK larni ON UPDATE CASCADE ga yangilash (ketma-ket ID qayta raqamlash uchun)
+            for tbl in ("appeal_admin_messages", "tolov_chek_files"):
+                await conn.execute(f"""
+                    DO $$
+                    DECLARE
+                        cname text;
+                    BEGIN
+                        SELECT conname INTO cname
+                        FROM pg_constraint
+                        WHERE conrelid = '{tbl}'::regclass AND contype = 'f'
+                        LIMIT 1;
+                        IF cname IS NOT NULL THEN
+                            EXECUTE format('ALTER TABLE {tbl} DROP CONSTRAINT %I', cname);
+                        END IF;
+                        EXECUTE 'ALTER TABLE {tbl} ADD CONSTRAINT ' || '{tbl}_appeal_id_fkey' ||
+                                ' FOREIGN KEY (appeal_id) REFERENCES murojaatlar(id) ON UPDATE CASCADE ON DELETE CASCADE';
+                    END $$;
+                """)
 
     async def close(self) -> None:
         if self.pool:
@@ -207,6 +226,49 @@ class Database:
             )
             return status == "DELETE 1"
 
+    async def resequence_murojaatlar(self) -> int:
+        """Murojaatlar ID larini 1, 2, 3... qilib uzluksiz tartiblash."""
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute("UPDATE murojaatlar SET id = id + 10000000")
+                await conn.execute(
+                    """
+                    UPDATE murojaatlar m
+                    SET id = sub.new_id
+                    FROM (
+                        SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS new_id
+                        FROM murojaatlar
+                    ) sub
+                    WHERE m.id = sub.id
+                    """
+                )
+                max_id = await conn.fetchval("SELECT COALESCE(MAX(id), 0) FROM murojaatlar")
+                await conn.execute(
+                    "SELECT setval(pg_get_serial_sequence('murojaatlar', 'id'), $1, false)",
+                    int(max_id) + 1,
+                )
+                return int(max_id)
+
+    async def get_unanswered_appeals_older_than(self, min_hours: int = 24) -> List[dict]:
+        """Kamida `min_hours` soatdan beri javob berilmagan murojaatlarni olish."""
+        now = now_utc5().replace(tzinfo=None)
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                """
+                SELECT id, full_name, group_name, recipient_key,
+                       COALESCE(body_text, '') AS body_text, created_at
+                FROM murojaatlar
+                WHERE status = 'new'
+                  AND recipient_key != 'tolov_cheki'
+                  AND created_at <= $1 - ($2 * INTERVAL '1 hour')
+                ORDER BY id ASC
+                """,
+                now, min_hours,
+            )
+            return [dict(r) for r in rows]
+
     async def log_admin_activity(
         self,
         *,
@@ -301,9 +363,9 @@ class Database:
                 "LEFT JOIN users u ON m.user_id=u.user_id "
                 "WHERE m.status=$1"
             )
-            # Rol filtri: dekan — dekan va to'lov cheklari, ayol_hodim — faqat ayol_hodimga, super — to'lov chekisiz
+            # Rol filtri: to'lov cheklari alohida bo'limda ko'riladi
             if role == "dekan":
-                query += " AND m.recipient_key IN ('dekan', 'tolov_cheki')"
+                query += " AND m.recipient_key = 'dekan'"
             elif role == "ayol_hodim":
                 args.append(role)
                 query += f" AND m.recipient_key=${len(args)}"

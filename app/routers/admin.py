@@ -18,7 +18,7 @@ from app.time_sync import now_utc5, get_now_utc5_str
 from app.config import Settings
 from app.db import Database
 from app.keyboards import (
-    ADMIN_DIRECTORY, admin_activity_pager_kb, admin_answered_kb,
+    ADMIN_DIRECTORY, admin_activity_pager_kb, admin_answer_kb, admin_answered_kb,
     admin_list_pager_kb, admin_menu, back_kb, broadcast_confirm_kb,
     staff_menu, recipient_kb, users_list_pager_kb
 )
@@ -168,8 +168,43 @@ async def _send_murojaatlar_page(
         await message.answer("Murojaatlar topilmadi.", reply_markup=menu)
         return
 
-    title = "🔴 Yangi" if status == "new" else "🟢 Javob berilgan"
-    icon  = "🔴"      if status == "new" else "🟢"
+    if status == "new":
+        await message.answer(
+            f"🔴 <b>Yangi (javob berilmagan) murojaatlar</b> ({offset + 1}–{offset + len(rows)}):",
+            parse_mode="HTML",
+        )
+        for appeal_id, user_id, full_name, group_name, created_at, body_text, username, rec_key in rows:
+            uname_line = f' | <a href="https://t.me/{username}">@{username}</a>' if username else ""
+            rec_label  = RECIPIENT_LABELS.get(rec_key or "dekan", "DEKAN")
+            if full_name == "Anonim":
+                author_line = (
+                    f"🕵️ Anonim [ID: <code>{user_id}</code>]{uname_line}"
+                    if role == "super"
+                    else "🕵️ Anonim"
+                )
+            else:
+                author_line = f"👤 {html.quote(full_name)} ({html.quote(group_name)}){uname_line}"
+            text = (
+                f"🔴 <b>#{appeal_id}</b> | {created_at} | {rec_label}\n"
+                f"{author_line}\n\n"
+                f"{html.quote(body_text or '(MEDIA)')}"
+            )
+            sent_msg = await message.answer(
+                text,
+                parse_mode="HTML",
+                reply_markup=admin_answer_kb(appeal_id),
+            )
+            await db.save_admin_message(appeal_id, message.chat.id, sent_msg.message_id)
+
+        if offset > 0 or len(rows) == limit:
+            await message.answer(
+                "Sahifalar:",
+                reply_markup=admin_list_pager_kb(status, offset, limit),
+            )
+        return
+
+    title = "🟢 Javob berilgan"
+    icon  = "🟢"
     lines = [f"{title} murojaatlar:"]
     for appeal_id, user_id, full_name, group_name, created_at, body_text, username, rec_key in rows:
         body_short  = body_text.replace("\n", " ")[:130]
@@ -245,7 +280,38 @@ async def admin_list_pager(
         await call.answer("Murojaatlar topilmadi", show_alert=True)
         return
 
-    title = "Yangi" if status == "new" else "Javob berilgan"
+    if status == "new":
+        await msg.answer(
+            f"🔴 <b>Yangi (javob berilmagan) murojaatlar</b> ({offset + 1}–{offset + len(rows)}):",
+            parse_mode="HTML",
+        )
+        for appeal_id, user_id, full_name, group_name, created_at, body_text, username, rec_key in rows:
+            uname_line = f' | <a href="https://t.me/{username}">@{username}</a>' if username else ""
+            rec_label  = RECIPIENT_LABELS.get(rec_key or "dekan", "DEKAN")
+            if full_name == "Anonim":
+                author_line = (
+                    f"🕵️ Anonim [ID: <code>{user_id}</code>]{uname_line}"
+                    if role == "super"
+                    else "🕵️ Anonim"
+                )
+            else:
+                author_line = f"👤 {html.quote(full_name)} ({html.quote(group_name)}){uname_line}"
+            sent_msg = await msg.answer(
+                f"🔴 <b>#{appeal_id}</b> | {created_at} | {rec_label}\n"
+                f"{author_line}\n\n"
+                f"{html.quote(body_text or '(MEDIA)')}",
+                parse_mode="HTML",
+                reply_markup=admin_answer_kb(appeal_id),
+            )
+            await db.save_admin_message(appeal_id, msg.chat.id, sent_msg.message_id)
+        await msg.answer(
+            "Sahifalar:",
+            reply_markup=admin_list_pager_kb(status, offset, limit),
+        )
+        await call.answer()
+        return
+
+    title = "Javob berilgan"
     lines = [f"{title} murojaatlar:"]
     for appeal_id, user_id, full_name, group_name, created_at, body_text, username, rec_key in rows:
         body_short = body_text.replace("\n", " ")[:130]
@@ -1112,7 +1178,22 @@ async def _delete_appeals_everywhere(
                 pass
         if await db.delete_murojaat(appeal_id):
             deleted_db += 1
+    if deleted_db > 0:
+        await db.resequence_murojaatlar()
     return deleted_db, deleted_tg
+
+
+@router.message(Command("reseq"), StateFilter("*"))
+async def admin_resequence_cmd(
+    message: types.Message, settings: Settings, db: Database
+) -> None:
+    if not is_super_admin(settings, message.from_user.id):
+        return
+    total = await db.resequence_murojaatlar()
+    await message.answer(
+        f"✅ Murojaatlar ID raqamlari 1 dan {total} gacha uzluksiz tartiblandi.",
+        reply_markup=admin_menu(),
+    )
 
 
 @router.message(Command("del"), StateFilter("*"))

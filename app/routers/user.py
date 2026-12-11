@@ -264,33 +264,18 @@ async def chek_comment(
         f"Yangi to'lov cheki #{appeal_id} — {full_name} ({group_name}, {message.from_user.id})"
     )
 
-    comment_line = f"\n📝 <b>IZOH:</b> {html.quote(comment)}" if comment else ""
-    admin_text = (
-        f"💳 <b>YANGI TO'LOV CHEKI</b>\n\n"
-        f"👤 <b>F. I. SH:</b> {html.quote(full_name)}\n"
-        f"🆔 <b>PASPORT / JSHSHIR:</b> {html.quote(passport)}\n"
-        f"👥 <b>GURUH:</b> {html.quote(group_name)}"
-        f"{comment_line}"
+    notif_text = (
+        f"💳 <b>Yangi to'lov cheki:</b> <b>{html.quote(full_name)}</b> "
+        f"({html.quote(group_name)}) ismli talabadan keldi.\n"
+        f"<i>Chekni ko'rish uchun «💳 To'lov cheklari hisoboti» bo'limini oching.</i>"
     )
 
     targets = list(set(settings.dekan_ids))
     for admin_id in targets:
         try:
-            kb = admin_answer_kb(appeal_id)
-            if file_type == "photo" and file_id:
-                sent_msg = await bot.send_photo(
-                    admin_id, file_id, caption=admin_text,
-                    parse_mode="HTML", reply_markup=kb
-                )
-            elif file_type == "document" and file_id:
-                sent_msg = await bot.send_document(
-                    admin_id, file_id, caption=admin_text,
-                    parse_mode="HTML", reply_markup=kb
-                )
-            else:
-                sent_msg = await bot.send_message(
-                    admin_id, admin_text, parse_mode="HTML", reply_markup=kb
-                )
+            sent_msg = await bot.send_message(
+                admin_id, notif_text, parse_mode="HTML"
+            )
             await db.save_admin_message(appeal_id, admin_id, sent_msg.message_id)
         except Exception:
             pass
