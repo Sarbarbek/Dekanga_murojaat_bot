@@ -85,6 +85,13 @@ class Database:
                     details     TEXT,
                     created_at  TIMESTAMP NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS tolov_chek_files (
+                    appeal_id  INTEGER PRIMARY KEY REFERENCES murojaatlar(id) ON DELETE CASCADE,
+                    file_name  VARCHAR(255),
+                    file_data  BYTEA NOT NULL,
+                    created_at TIMESTAMP NOT NULL
+                );
             """)
 
     async def close(self) -> None:
@@ -164,6 +171,41 @@ class Database:
                 appeal_id,
             )
             return [(r["chat_id"], r["message_id"]) for r in rows]
+
+    async def save_chek_file(
+        self, appeal_id: int, file_name: str, file_data: bytes
+    ) -> None:
+        now = now_utc5().replace(tzinfo=None)
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO tolov_chek_files (appeal_id, file_name, file_data, created_at)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (appeal_id) DO UPDATE
+                SET file_name = EXCLUDED.file_name, file_data = EXCLUDED.file_data
+                """,
+                appeal_id, file_name, file_data, now,
+            )
+
+    async def get_chek_file(self, appeal_id: int) -> Optional[Tuple[str, bytes]]:
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT file_name, file_data FROM tolov_chek_files WHERE appeal_id = $1",
+                appeal_id,
+            )
+            if not row:
+                return None
+            return (row["file_name"] or "", bytes(row["file_data"]))
+
+    async def delete_murojaat(self, appeal_id: int) -> bool:
+        pool = self._get_pool()
+        async with pool.acquire() as conn:
+            status = await conn.execute(
+                "DELETE FROM murojaatlar WHERE id = $1", appeal_id
+            )
+            return status == "DELETE 1"
 
     async def log_admin_activity(
         self,
@@ -332,7 +374,7 @@ class Database:
         async with pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                SELECT m.id, m.user_id, u.username, m.full_name,
+                SELECT m.id, m.user_id, u.username, m.full_name, m.passport,
                        m.group_name, m.created_at, m.answered_at,
                        m.status, COALESCE(m.body_text,'') AS body_text,
                        COALESCE(m.answer_text,'') AS answer_text,
@@ -348,6 +390,7 @@ class Database:
             return [
                 (
                     r['id'], r['user_id'], r['username'] or "", r['full_name'],
+                    r['passport'] or "",
                     r['group_name'],
                     r['created_at'].strftime("%Y-%m-%d %H:%M:%S") if r['created_at'] else "",
                     r['answered_at'].strftime("%Y-%m-%d %H:%M:%S") if r['answered_at'] else "",

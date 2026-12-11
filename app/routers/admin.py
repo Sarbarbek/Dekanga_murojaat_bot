@@ -19,12 +19,12 @@ from app.config import Settings
 from app.db import Database
 from app.keyboards import (
     ADMIN_DIRECTORY, admin_activity_pager_kb, admin_answered_kb,
-    admin_list_pager_kb, admin_menu, broadcast_confirm_kb,
+    admin_list_pager_kb, admin_menu, back_kb, broadcast_confirm_kb,
     staff_menu, recipient_kb, users_list_pager_kb
 )
 from app.states import (
-    AdminActivityStates, AdminAnswerStates, AdminSearchStates,
-    AdminBroadcastStates, AdminBackupStates
+    AdminActivityStates, AdminAnswerStates, AdminDeleteStates,
+    AdminSearchStates, AdminBroadcastStates, AdminBackupStates
 )
 from app.utils import is_admin, get_admin_role, is_super_admin
 import logging
@@ -384,7 +384,7 @@ async def admin_tolov_cheklari_report(
         ws.title = "Tolov_cheklari"
 
         headers = [
-            "№", "ID", "User ID", "Username", "F.I.SH", "Guruh",
+            "№", "ID", "User ID", "Username", "F.I.SH", "Pasport / JSHSHIR", "Guruh",
             "Yuborilgan vaqt", "Javob vaqti", "Status", "Izoh", "Javob", "Media turi"
         ]
         ws.append(headers)
@@ -397,20 +397,21 @@ async def admin_tolov_cheklari_report(
             "new":      "Ko'rilmagan",
         }
         for idx, r in enumerate(rows, start=1):
-            # r: (id, user_id, username, full_name, group_name, created_at, answered_at, status, body_text, answer_text, file_id, file_type)
+            # r: (id, user_id, username, full_name, passport, group_name, created_at, answered_at, status, body_text, answer_text, file_id, file_type)
             ws.append([
                 idx,
                 r[0],
                 r[1],
                 r[2],
                 r[3],
-                str(r[4] or "").upper(),
-                r[5],
+                r[4],
+                str(r[5] or "").upper(),
                 r[6],
-                status_map.get(r[7], r[7]),
-                r[8],
+                r[7],
+                status_map.get(r[8], r[8]),
                 r[9],
-                r[11],
+                r[10],
+                r[12],
             ])
 
         for col_cells in ws.columns:
@@ -426,7 +427,7 @@ async def admin_tolov_cheklari_report(
             caption=f"📊 To'lov cheklari Excel hisoboti (Jami: {len(rows)} ta)"
         )
 
-        # Barcha medialarni ZIP arxivga yig'ish (45 MB dan oshsa qismlarga bo'linadi)
+        # Barcha medialarni ZIP arxivga yig'ish (avval DB dan, bo'lmasa Telegram dan)
         max_zip_bytes = 45 * 1024 * 1024
         part_num = 1
         zip_bio = io.BytesIO()
@@ -435,16 +436,24 @@ async def admin_tolov_cheklari_report(
         total_media = 0
 
         for idx, r in enumerate(rows, start=1):
-            appeal_id, _, _, full_name, group_name, _, _, _, _, _, file_id, file_type = r
+            appeal_id, _, _, full_name, _, group_name, _, _, _, _, _, file_id, file_type = r
             if not file_id:
                 continue
             try:
-                tg_file = await bot.get_file(file_id)
-                if not tg_file.file_path:
-                    continue
-                downloaded = await bot.download_file(tg_file.file_path)
-                file_bytes = downloaded.read()
-                ext = os.path.splitext(tg_file.file_path)[1] or (".jpg" if file_type == "photo" else ".bin")
+                file_bytes = None
+                ext = ".jpg" if file_type == "photo" else ".bin"
+                db_file = await db.get_chek_file(appeal_id)
+                if db_file is not None:
+                    saved_name, file_bytes = db_file
+                    ext = os.path.splitext(saved_name)[1] or ext
+                else:
+                    tg_file = await bot.get_file(file_id)
+                    if not tg_file.file_path:
+                        continue
+                    downloaded = await bot.download_file(tg_file.file_path)
+                    file_bytes = downloaded.read()
+                    ext = os.path.splitext(tg_file.file_path)[1] or ext
+
                 arc_name = f"{idx}_{appeal_id}_{_safe_filename(group_name)}_{_safe_filename(full_name)}{ext}"
 
                 if files_in_zip > 0 and (zip_bio.tell() + len(file_bytes)) > max_zip_bytes:
@@ -1067,4 +1076,107 @@ async def admin_activity_search_process(
         _format_activity_lines(rows, admin_id=target_admin_id),
         parse_mode="HTML",
         reply_markup=admin_activity_pager_kb(target_admin_id, 0, limit),
+    )
+
+
+# ─── Murojaat / chekni o'chirish (DB + barcha dekanlar chatidan) ─────────────
+
+def _parse_delete_ids(raw: str) -> List[int]:
+    ids: List[int] = []
+    for part in re.split(r"[\s,;]+", raw.strip()):
+        if not part:
+            continue
+        if "-" in part:
+            bounds = part.split("-", 1)
+            if bounds[0].isdigit() and bounds[1].isdigit():
+                start, end = int(bounds[0]), int(bounds[1])
+                if start <= end and (end - start) <= 200:
+                    ids.extend(range(start, end + 1))
+        elif part.isdigit():
+            ids.append(int(part))
+    return list(dict.fromkeys(ids))
+
+
+async def _delete_appeals_everywhere(
+    db: Database, bot: types.Bot, ids: List[int]
+) -> tuple[int, int]:
+    deleted_db = 0
+    deleted_tg = 0
+    for appeal_id in ids:
+        admin_msgs = await db.get_admin_messages(appeal_id)
+        for chat_id, msg_id in admin_msgs:
+            try:
+                await bot.delete_message(chat_id=chat_id, message_id=msg_id)
+                deleted_tg += 1
+            except Exception:
+                pass
+        if await db.delete_murojaat(appeal_id):
+            deleted_db += 1
+    return deleted_db, deleted_tg
+
+
+@router.message(Command("del"), StateFilter("*"))
+async def admin_delete_cmd(
+    message: types.Message, settings: Settings, db: Database, bot: types.Bot
+) -> None:
+    if not is_super_admin(settings, message.from_user.id):
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Foydalanish: `/del 45` yoki `/del 40-45`", parse_mode="Markdown")
+        return
+    ids = _parse_delete_ids(parts[1])
+    if not ids:
+        await message.answer("⚠️ ID raqamlari noto'g'ri.")
+        return
+    deleted_db, deleted_tg = await _delete_appeals_everywhere(db, bot, ids)
+    await message.answer(
+        f"🗑 O'chirildi:\n"
+        f"• Bazadan: {deleted_db} ta\n"
+        f"• Dekan/admin chatlaridan: {deleted_tg} ta xabar",
+        reply_markup=admin_menu(),
+    )
+
+
+@router.message(F.text == "🗑 Murojaat o'chirish")
+async def admin_delete_start(
+    message: types.Message, state: FSMContext, settings: Settings
+) -> None:
+    if not is_super_admin(settings, message.from_user.id):
+        return
+    await state.set_state(AdminDeleteStates.waiting_ids)
+    await message.answer(
+        "🗑 O'chirmoqchi bo'lgan murojaat yoki chek **ID raqam(lar)ini** kiriting\n"
+        "(masalan: `15` yoki `15, 16, 17` yoki `10-15`):\n\n"
+        "❗️ Bu amal murojaatni ham bazadan, ham dekanlar chatidan o'chiradi.",
+        parse_mode="Markdown",
+        reply_markup=back_kb(),
+    )
+
+
+@router.message(AdminDeleteStates.waiting_ids)
+async def admin_delete_process(
+    message: types.Message, state: FSMContext,
+    settings: Settings, db: Database, bot: types.Bot
+) -> None:
+    if not is_super_admin(settings, message.from_user.id):
+        await state.clear()
+        return
+    if message.text in ("⬅️ Ortga", "🔄 Qayta boshlash"):
+        await state.clear()
+        await message.answer("Bekor qilindi.", reply_markup=admin_menu())
+        return
+
+    ids = _parse_delete_ids(message.text or "")
+    if not ids:
+        await message.answer("⚠️ Iltimos, to'g'ri ID raqamini kiriting (masalan: 15 yoki 10-15):")
+        return
+
+    deleted_db, deleted_tg = await _delete_appeals_everywhere(db, bot, ids)
+    await state.clear()
+    await message.answer(
+        f"🗑 O'chirildi:\n"
+        f"• Bazadan: {deleted_db} ta\n"
+        f"• Dekan/admin chatlaridan: {deleted_tg} ta xabar",
+        reply_markup=admin_menu(),
     )

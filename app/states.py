@@ -14,10 +14,11 @@ class MurojaatStates(StatesGroup):
 
 
 class ChekStates(StatesGroup):
-    group_name = State()   # Guruh kiritish
-    full_name  = State()   # F.I.SH to'liq
-    receipt    = State()   # To'lov cheki rasmi/fayli
-    comment    = State()   # Qo'shimcha izoh (ixtiyoriy)
+    group_name        = State()   # Guruh kiritish
+    full_name         = State()   # F.I.SH to'liq
+    passport_or_pinfl = State()   # Pasport seriya yoki JSHSHIR
+    receipt           = State()   # To'lov cheki rasmi/fayli
+    comment           = State()   # Qo'shimcha izoh (ixtiyoriy)
 
 
 class AdminAnswerStates(StatesGroup):
@@ -39,3 +40,7 @@ class AdminBackupStates(StatesGroup):
 
 class AdminActivityStates(StatesGroup):
     waiting_admin_id = State()
+
+
+class AdminDeleteStates(StatesGroup):
+    waiting_ids = State()

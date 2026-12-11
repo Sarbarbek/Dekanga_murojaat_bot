@@ -99,7 +99,7 @@ def admin_menu() -> ReplyKeyboardMarkup:
             [KeyboardButton(text="🗂 Murojaatlar (Yangi)"), KeyboardButton(text="✅ Murojaatlar (Javob berilgan)")],
             [KeyboardButton(text="📥 Umumiy holatni yuklab olish"), KeyboardButton(text="👥 Foydalanuvchilar")],
             [KeyboardButton(text="📢 Xabar yuborish"), KeyboardButton(text="🕵️ Admin faolligi")],
-            [KeyboardButton(text="💳 To'lov cheklari hisoboti")],
+            [KeyboardButton(text="💳 To'lov cheklari hisoboti"), KeyboardButton(text="🗑 Murojaat o'chirish")],
             [KeyboardButton(text="💾 Zahira nusxa (Backup)"), KeyboardButton(text="📥 Ma'lumotni tiklash (Restore)")],
             [KeyboardButton(text="⚙️ Bot holati"), KeyboardButton(text="📋 Loglarni yuklash")],
         ],

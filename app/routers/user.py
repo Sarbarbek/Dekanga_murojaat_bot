@@ -109,6 +109,38 @@ async def chek_full_name(message: types.Message, state: FSMContext) -> None:
 
     await state.update_data(full_name=full_name)
     await message.answer(
+        "Pasport seriya va raqamingizni (masalan: AD1234567)\n"
+        "yoki JSHSHIR (14 ta raqam) ni kiriting:",
+        reply_markup=back_kb(),
+    )
+    await state.set_state(ChekStates.passport_or_pinfl)
+
+
+@router.message(ChekStates.passport_or_pinfl)
+async def chek_passport_or_pinfl(message: types.Message, state: FSMContext) -> None:
+    if message.text == "⬅️ Ortga":
+        await message.answer(
+            "Ism, familiyangizni to'liq kiriting (masalan: Akbaraliyev Sarbarbek):",
+            reply_markup=back_kb(),
+        )
+        await state.set_state(ChekStates.full_name)
+        return
+    if message.text == "🔄 Qayta boshlash":
+        await state.clear()
+        await message.answer("Kimga murojaat qilmoqchisiz?", reply_markup=recipient_kb())
+        await state.set_state(MurojaatStates.recipient)
+        return
+
+    val = re.sub(r"\s+", "", (message.text or "").strip()).upper()
+    if not (re.match(r"^[A-Z]{2}\d{7}$", val) or re.match(r"^\d{14}$", val)):
+        await message.answer(
+            "⚠️ Noto'g'ri format!\n"
+            "Pasport (masalan: AD1234567) yoki 14 xonali JSHSHIR kiriting:"
+        )
+        return
+
+    await state.update_data(passport=val)
+    await message.answer(
         "💳 To'lov cheki rasmini (yoki faylini) yuboring:",
         reply_markup=back_kb(),
     )
@@ -119,10 +151,10 @@ async def chek_full_name(message: types.Message, state: FSMContext) -> None:
 async def chek_receipt(message: types.Message, state: FSMContext) -> None:
     if message.text == "⬅️ Ortga":
         await message.answer(
-            "Ism, familiyangizni to'liq kiriting (masalan: Akbaraliyev Sarbarbek):",
+            "Pasport seriya va raqamingizni (masalan: AD1234567) yoki JSHSHIR (14 ta raqam) ni kiriting:",
             reply_markup=back_kb(),
         )
-        await state.set_state(ChekStates.full_name)
+        await state.set_state(ChekStates.passport_or_pinfl)
         return
     if message.text == "🔄 Qayta boshlash":
         await state.clear()
@@ -142,6 +174,7 @@ async def chek_receipt(message: types.Message, state: FSMContext) -> None:
             return
         file_id = photo.file_id
         file_type = "photo"
+        doc_name = ""
     elif message.document:
         doc = message.document
         result = checker.check_document(doc.file_name, doc.file_size, doc.mime_type)
@@ -150,12 +183,13 @@ async def chek_receipt(message: types.Message, state: FSMContext) -> None:
             return
         file_id = doc.file_id
         file_type = "document"
+        doc_name = doc.file_name or ""
     else:
         await message.answer("⚠️ Iltimos, to'lov cheki rasmini (yoki faylini) yuboring!")
         return
 
     caption = (message.caption or "").strip()
-    await state.update_data(file_id=file_id, file_type=file_type, caption=caption)
+    await state.update_data(file_id=file_id, file_type=file_type, doc_name=doc_name, caption=caption)
     await message.answer(
         "✍️ Qo'shimcha izoh yozishingiz mumkin (ixtiyoriy)\n"
         "yoki <b>«✅ Shart emas, yuborish»</b> tugmasini bosing:",
@@ -194,14 +228,16 @@ async def chek_comment(
         return
 
     full_name  = data.get("full_name", "Noma'lum")
+    passport   = data.get("passport", "")
     group_name = data.get("group_name", "Noma'lum")
     file_id    = data.get("file_id")
     file_type  = data.get("file_type", "photo")
+    doc_name   = data.get("doc_name", "")
 
     appeal_id = await db.create_murojaat(
         user_id=message.from_user.id,
         full_name=full_name,
-        passport="",
+        passport=passport,
         phone="",
         group_name=group_name,
         recipient_key="tolov_cheki",
@@ -209,6 +245,21 @@ async def chek_comment(
         file_id=file_id,
         file_type=file_type,
     )
+    if file_id:
+        try:
+            import os
+            tg_file = await bot.get_file(file_id)
+            if tg_file.file_path:
+                downloaded = await bot.download_file(tg_file.file_path)
+                file_bytes = downloaded.read()
+                ext = os.path.splitext(doc_name or tg_file.file_path)[1] or (
+                    ".jpg" if file_type == "photo" else ".bin"
+                )
+                saved_name = doc_name or f"chek_{appeal_id}{ext}"
+                await db.save_chek_file(appeal_id, saved_name, file_bytes)
+        except Exception as e:
+            logger.warning(f"Chek faylini DBga saqlashda xato (#{appeal_id}): {e}")
+
     logger.info(
         f"Yangi to'lov cheki #{appeal_id} — {full_name} ({group_name}, {message.from_user.id})"
     )
@@ -217,6 +268,7 @@ async def chek_comment(
     admin_text = (
         f"💳 <b>YANGI TO'LOV CHEKI</b>\n\n"
         f"👤 <b>F. I. SH:</b> {html.quote(full_name)}\n"
+        f"🆔 <b>PASPORT / JSHSHIR:</b> {html.quote(passport)}\n"
         f"👥 <b>GURUH:</b> {html.quote(group_name)}"
         f"{comment_line}"
     )
